@@ -241,3 +241,4 @@ tools/libredwg/
 *.key
 .env.*
 *.zip
+tools/acadsharp/

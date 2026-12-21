@@ -4,7 +4,8 @@ from pathlib import Path
 import io,json,math
 import ezdxf
 from server import solve
-from engine import create_dxf,has_dwg,dwg_from_dxf
+from engine import create_dxf
+from test_dwg import check_dwg
 from reviewer import validate
 
 def check_graph(name,folder):
@@ -82,4 +83,4 @@ def check_graph(name,folder):
     elif name=='test3':
         assert len(drivers)==13 and abs(drivers['M10']['after']-40)<1e-6
         assert len(m.query('ARC'))==7
-    if has_dwg():assert dwg_from_dxf(create_dxf(dict(solution=sol,dwg=True))).startswith(b'AC1015')
+    check_dwg(dict(solution=sol))

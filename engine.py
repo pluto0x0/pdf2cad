@@ -5,9 +5,10 @@ from math import hypot, atan2, pi
 import pymupdf as fitz
 import ezdxf
 K=25.4/72
-DWGBIN=Path(__file__).resolve().parent/'tools'/'libredwg'
+DWGBIN=Path(__file__).resolve().parent/'tools'/'acadsharp'
 def has_dwg():
- return all((DWGBIN/p).is_file() for p in ('dxf2dwg.exe','dwg2dxf.exe','libredwg-0.dll'))
+ return all((DWGBIN/p).is_file() for p in ('WriteDwg.exe','ACadSharp.dll','System.Memory.dll','System.Buffers.dll',
+    'System.Numerics.Vectors.dll','System.Runtime.CompilerServices.Unsafe.dll','WriteDwg.exe.config'))
 PDF_LOCK=threading.Lock()
 def pt(z):return [round(i,6) for i in z]
 def dist(p,q):return math.dist(p[:2],q[:2])
@@ -170,12 +171,11 @@ def create_dxf(data):
  sketch=data.get('solution')
  if sketch and sketch.get('output'):
   out=sketch['output']
-  data={**out,'dwg':data.get('dwg',False),'poly':data.get('poly',False),
+  data={**out,'poly':data.get('poly',False),
         'size':data.get('size') or out['size'],'dims':out['dims'] if data.get('annotate',True) else []}
   sketch=None
- dwg=bool(data.get('dwg'))
  poly=data.get('poly',False)
- d=ezdxf.new('R2000' if dwg else 'R2013',units=4)
+ d=ezdxf.new('R2013',units=4)
  d.header['$MEASUREMENT']=1
  m=d.modelspace()
  def layer(name,color):
@@ -281,15 +281,6 @@ def create_dxf(data):
      # positive lower deviation. Keep the two printed signs independent.
      dim.set_tolerance(upper=upper,lower=-lower,dec=max(len(x)-3 for x in offsets),hfactor=.72,leading_zeros=True,trailing_zeros=True)
    dim.render()
-   if dwg and k=='Y':
-    # LibreDWG 0.15 drops rotation on a rotated linear DIMENSION.
-    # Use aligned vertical construction points with the same ordinate span.
-    entity=dim.dimension
-    xx=min(p[0],q[0]) if base[0]<=min(p[0],q[0]) else max(p[0],q[0])
-    entity.dxf.defpoint2=(xx,min(p[1],q[1]),0)
-    entity.dxf.defpoint3=(xx,max(p[1],q[1]),0)
-    entity.dxf.dimtype=33
-    entity.dxf.discard('angle')
  from ezdxf import bbox
  if len(m)<40000:
   box=bbox.extents(m,fast=True)
@@ -302,7 +293,8 @@ def create_dxf(data):
 
 def signature(doc):
  from collections import Counter
- def vec(p):return (round(p[0],5),round(p[1],5))
+ # Normalize DXF decimal serialization noise before rounding half-way values.
+ def vec(p):return (round(round(p[0],10),5),round(round(p[1],10),5))
  def sig(e):
   k=e.dxftype();a=e.dxf
   if k in ('LINE','CIRCLE','ARC','LWPOLYLINE') and a.layer!='GEOMETRY':raise ValueError('几何图层不一致。')
@@ -312,23 +304,27 @@ def signature(doc):
   if k=='DIMENSION':
    v=e.get_measurement()
    if not a.get('geometry') or a.geometry not in doc.blocks or not len(doc.blocks[a.geometry]):raise ValueError('DWG 回读时标注图块缺失。')
-   return k,e.dimtype,round(float(v),5),a.layer
+   overrides=tuple(sorted((key,round(val,10) if isinstance(val,float) else val)
+                          for key,val in e.override().dimstyle_attribs.items()))
+   return k,e.dimtype,round(float(v),5),a.layer,a.dimstyle,overrides,vec(a.defpoint),vec(a.text_midpoint)
   if k=='LWPOLYLINE':return k,e.closed,tuple((vec(p),round(p[4],6)) for p in e)
   if k=='TEXT':return k,a.text,vec(a.insert)
   return k
  return Counter(sig(e) for e in doc.modelspace())
 
 def dwg_from_dxf(buf):
- if not has_dwg():raise ValueError('未找到 LibreDWG。可先导出 DXF 或运行安装脚本。')
+ if not has_dwg():raise ValueError('未找到 DWG 组件。可先导出 DXF 或运行 Install-DWG.cmd。')
  with tempfile.TemporaryDirectory(prefix='cadflow_') as folder:
   root=Path(folder)
   (root/'in.dxf').write_bytes(buf)
-  for tool,args in [('dxf2dwg',['--as','r2000','-o','out.dwg','in.dxf']),('dwg2dxf',['-o','check.dxf','out.dwg'])]:
-   p=subprocess.run([str(DWGBIN/(tool+'.exe')),*args],cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=45)
-   if p.returncode:raise ValueError('LibreDWG 转换或回读失败，请用 DXF。')
+  p=subprocess.run([str(DWGBIN/'WriteDwg.exe')],cwd=folder,stdin=subprocess.DEVNULL,
+    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=45)
+  if p.returncode:raise ValueError('DWG 转换或回读失败，请导出 DXF。')
   raw=(root/'out.dwg').read_bytes()
-  if not raw.startswith(b'AC1015'):raise ValueError('未生成有效的 R2000 DWG。')
+  if not raw.startswith(b'AC1027'):raise ValueError('未生成有效的 R2013 DWG。')
   try:
-   if signature(ezdxf.readfile(root/'in.dxf'))!=signature(ezdxf.readfile(root/'check.dxf')):raise ValueError()
+   source=ezdxf.readfile(root/'in.dxf')
+   result=ezdxf.readfile(root/'check.dxf')
+   if source.units!=result.units or signature(source)!=signature(result):raise ValueError()
   except Exception as e:raise ValueError('DWG 回读与源几何或尺寸不一致，已拦截。请导出 DXF。') from e
   return raw

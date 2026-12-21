@@ -23,7 +23,8 @@ APP = """index.html icons.js app.js account.js associations.js vision.js quick.j
 quick.css solver.css review.css chatgpt-logo-white.svg sample.pdf engine.py server.py reviewer.py
 siwc.py graphsolve.py sketch.py""".split()
 DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.example.json']
-TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-LibreDWG.cmd','install_dwg.py',
+TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
+         'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
          'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','.gitignore']
 SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','host.py','build.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
@@ -117,15 +118,16 @@ def package():
     for f in DOCS:
         copy(ROOT/f,folder/f)
     copy(HERE/'桌面版说明.md',folder/'桌面版说明.md')
-    dwg = ROOT/'tools/libredwg'
-    if not all((dwg/f).is_file() for f in FILES):
-        install()
+    dwg = ROOT/'tools/acadsharp'
+    install()
     for name in FILES:
-        copy(dwg/name,folder/'app/tools/libredwg'/name)
+        copy(dwg/name,folder/'app/tools/acadsharp'/name)
     runtime(folder/'runtime')
     py = folder/'runtime/python.exe'
     subprocess.run([py,'-B','-c','import engine,server,win32crypt,slvs,jwt; assert engine.has_dwg();'
-                    'assert engine.analyze(open("sample.pdf","rb").read(),0)["dwg"];print("Portable Python OK")'],
+                    'assert engine.analyze(open("sample.pdf","rb").read(),0)["dwg"];'
+                    'dxf=engine.create_dxf(dict(shapes=[],circles=[[0,1,1,2,0]],height=2));'
+                    'assert engine.dwg_from_dxf(dxf).startswith(b"AC1027");print("Portable Python OK")'],
                     cwd=folder/'app',check=True)
     source = DIST/'CADFlow-source.zip'
     with zipfile.ZipFile(source,'w',zipfile.ZIP_DEFLATED) as z:

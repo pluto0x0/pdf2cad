@@ -74,7 +74,7 @@ function renderQuick(){
  const sub=!valid?'可查看原始 PDF，或在进阶面板检查图层和选区。':job?job.detail:list.join(' · ');
  const inner='<div class="quickInfo" role="status"><span class="qIcon '+(job?'running':warn?'caution':'')+'">'+(job?'<i class="spinner"></i>':ic(warn?'triangle-alert':'check'))+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(sub)+'</p></div></div>';
  const act=job?(job.canSkip?'<button class="btn" onclick="skipQuick()">跳过 AI</button>':''):
- (valid?'<button class="btn qdwg" onclick="output(\'dwg\')" '+(!D.dwg?'disabled title="请先安装 LibreDWG"':'')+'>'+ic('download')+'下载 DWG</button><button class="btn blue" onclick="output(\'dxf\')">'+ic('download')+'下载 DXF</button>':'<button class="btn blue" onclick="upload()">选择其他 PDF</button>');
+ (valid?'<button class="btn qdwg" onclick="output(\'dwg\')" '+(!D.dwg?'disabled title="请先运行 Install-DWG.cmd"':'')+'>'+ic('download')+'下载 DWG</button><button class="btn blue" onclick="output(\'dxf\')">'+ic('download')+'下载 DXF</button>':'<button class="btn blue" onclick="upload()">选择其他 PDF</button>');
  $('quickBar').innerHTML=inner+'<div class="qActions">'+(!job&&pending?'<button class="link" onclick="switchMode(4)">查看审查</button>':'')+act+'</div>';
  if(!job&&valid)$('status').textContent='第 '+(D.page+1)+' / '+D.n+' 页 · '+(sol?fmt(st.skScale,6):fmt(st.scale,6))+' 倍 · 加工前请复核'
 }

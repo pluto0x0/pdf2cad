@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
     if not isinstance(payload,dict):raise ValueError('导出参数无效。')
     payload.pop('solution',None)
     if payload.get('sketch'):payload['solution']=solve(payload['sketch'])
-    if payload.get('dwg') and not has_dwg():raise ValueError('请先安装 LibreDWG，或导出 DXF。')
+    if payload.get('dwg') and not has_dwg():raise ValueError('请先运行 Install-DWG.cmd，或导出 DXF。')
     buf=create_dxf(payload)
     if payload.get('dwg'):buf=dwg_from_dxf(buf)
    else:return self.msg('Not found',404)

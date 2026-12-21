@@ -1647,15 +1647,15 @@ function downloads(){
  const empty=!(work.shapes.length||work.ids.length||(st.text&&work.sourceText.length));
  let solved=activeSketch();
  let files=[['dxf','DXF · R2013',solved?'导出当前求解结果':'导出当前选区几何及已重建尺寸',!solved&&empty],
- ['dwg','DWG · R2000','LibreDWG 写入并回读，校验通过后下载',!D.dwg||(!solved&&empty)]];
+ ['dwg','DWG · R2013','ACadSharp 写入并回读，校验通过后下载',!D.dwg||(!solved&&empty)]];
  if(solved)files.push(['json','参数工程 · JSON','保存求解模型与尺寸，可在独立版重新打开',false]);
  if(work.matches.length)files.push(['csv','尺寸候选 CSV','分层视图的数值、测量和来源',false]);
  const msg=solved&&st.solution.output?'<b>全图求解结果</b><br>'+solutionSummary()+' · '+st.solution.report.filter(r=>r.status==='reference').length+' 项仅参考。导出当前保留的视图。':solved?'<b>'+esc(st.solution.model.name)+'</b><br>'+solutionSummary()+(' · '+st.solution.dims.length+' 项可选标注')+'<br>只导出已求解的轮廓和孔。原图其他视图、手动标注和 PDF 背景不随工程导出。':paperPreview()+omissionText()+'当前导出未求解的分层视图。要用公称值驱动图形，请先按关联求解全图。'+(st.solution?'当前未启用求解结果。':'');
- modal('导出 · '+(solved?'参数化草图':'分层视图'),note(msg)+versionPanel()+(solved&&st.skError?note('最近一次修改未通过，将导出上次有效几何。','warning'):'')+(solved&&!D.project?'<button class="link" onclick="$(&quot;dialog&quot;).close();toggleSolve(false);go(1);downloads()">改为导出分层视图（含其他视图）</button>':'')+outputOptions()+files.map(([k,t,desc,off])=>'<button class="dl" '+(off?'disabled':'')+' data-out="'+k+'">'+ic(k==='csv'||k==='json'?'file-text':'box')+'<span>'+t+'<small>'+desc+'</small></span>'+ic('download')+'</button>').join('')+note('DXF 和 DWG 保存几何与普通标注。参数联动保存在 JSON 工程中。'+(D.dwg?'':'本机未检测到 LibreDWG，可用安装脚本启用。'),'warning'));
+ modal('导出 · '+(solved?'参数化草图':'分层视图'),note(msg)+versionPanel()+(solved&&st.skError?note('最近一次修改未通过，将导出上次有效几何。','warning'):'')+(solved&&!D.project?'<button class="link" onclick="$(&quot;dialog&quot;).close();toggleSolve(false);go(1);downloads()">改为导出分层视图（含其他视图）</button>':'')+outputOptions()+files.map(([k,t,desc,off])=>'<button class="dl" '+(off?'disabled':'')+' data-out="'+k+'">'+ic(k==='csv'||k==='json'?'file-text':'box')+'<span>'+t+'<small>'+desc+'</small></span>'+ic('download')+'</button>').join('')+note('DXF 和 DWG 保存几何与普通标注。参数联动保存在 JSON 工程中。'+(D.dwg?'':'本机未检测到 DWG 组件，可运行 Install-DWG.cmd 启用。'),'warning'));
  $$('[data-out]').forEach(b=>b.onclick=()=>output(b.dataset.out))
 }
 async function output(k){
- $('dialog').close();lock(k==='csv'?'整理候选…':k==='dwg'?'LibreDWG 正在写入并回读…':'正在生成文件…');
+ $('dialog').close();lock(k==='csv'?'整理候选…':k==='dwg'?'正在写入并回读 DWG…':'正在生成文件…');
  try{
   let blob;
   if(k==='csv'){

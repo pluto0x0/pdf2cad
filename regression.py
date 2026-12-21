@@ -1,7 +1,8 @@
 """Optional regression suite for the embedded demo and the three original PDFs."""
 from pathlib import Path
 import io,json,subprocess,sys,tempfile,ezdxf,math
-from engine import analyze,create_dxf,has_dwg,dwg_from_dxf
+from engine import analyze,create_dxf,has_dwg
+from test_dwg import check_dwg
 from server import solve
 ROOT=Path(__file__).resolve().parent
 # read / pairs, loops, lines, arcs, circles, dimensions, edit
@@ -47,7 +48,7 @@ def check(name,pdf,folder):
         assert all(e.dxf.start.y<layered['height']-85 and e.dxf.end.y<layered['height']-85 for e in space.query('LINE'))
     if name=='test3':
         assert len(space.query('ARC'))>=6 and sum(e.dimtype==4 for e in native)==2
-    if has_dwg():assert dwg_from_dxf(create_dxf(dict(layered,dwg=True))).startswith(b'AC1015')
+    check_dwg(layered)
     payload=json.loads((folder/(name+'-in.json')).read_bytes())
     n,total,loops,lines,arcs,holes,dims,delta=CASES[name]
     assert (payload['read'],payload['pairs'])==(n,total)
@@ -87,7 +88,7 @@ def check(name,pdf,folder):
                 points.extend([e.start_point,e.end_point] if e.dxftype()=='ARC' else [e.dxf.start,e.dxf.end])
             gap=max(min(math.dist(a,b) for j,b in enumerate(points) if j!=i) for i,a in enumerate(points))
             assert gap<1e-6
-        if has_dwg():assert dwg_from_dxf(create_dxf(dict(args,dwg=True))).startswith(b'AC1015')
+        check_dwg(args)
     print(f'{name} OK, read {n}/{total}, DXF max gap = {gap:.3g} mm, DWG {"OK" if has_dwg() else "skipped"}',flush=True)
 def check_segmented(pdf,folder):
     data=analyze(pdf.read_bytes(),0)
@@ -108,6 +109,7 @@ def check_segmented(pdf,folder):
         assert all(e.dxf.layer==('DIMENSIONS' if e.dxftype()=='DIMENSION' else 'GEOMETRY') for e in space)
         assert sorted(round(e.get_measurement(),6) for e in space.query('DIMENSION'))==(expected if annotate else [])
         assert len(space.query('LINE'))==168
+        check_dwg(dict(solution=sol,annotate=annotate))
     print('test5 OK, 4 closed profiles, 9 native dimensions and 9 drivers')
 
 if __name__=='__main__':

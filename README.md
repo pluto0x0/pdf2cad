@@ -4,13 +4,13 @@
 
 ## Windows 桌面版
 
-桌面应用内置 Python、libslvs 和 LibreDWG，使用 WebView2 显示本机工作台。运行 `Build-Windows.cmd` 构建 EXE 和便携 ZIP，详见[桌面版说明](desktop/桌面版说明.md)。
+桌面应用内置 Python、libslvs 和 ACadSharp，使用 WebView2 显示本机工作台。运行 `Build-Windows.cmd` 构建 EXE 和便携 ZIP，详见[桌面版说明](desktop/桌面版说明.md)。
 
 ## 快速开始
 
 1. 在 Windows x64 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，克隆本仓库或解压源码。
 2. 双击 `Start-CADFlow.cmd`。首次启动会联网安装 Python 3.12 和依赖。保持窗口打开，访问 [本机工作台](http://127.0.0.1:8732/)。
-3. 点击「试用示例」或拖入 PDF，按页预览并下载 DXF。需要 DWG 时先运行 `Install-LibreDWG.cmd`，它会下载并校验 LibreDWG 0.15。
+3. 点击「试用示例」或拖入 PDF，按页预览并下载 DXF。需要 DWG 时先运行 `Install-DWG.cmd`，它会下载并校验 ACadSharp 及其依赖，在本地构建 R2013 写入器。旧版 LibreDWG 安装不再使用。
 4. 在进阶面板调整区域、比例、几何、尺寸关联和导出版本。要继续编辑约束，请另存参数工程 JSON。DXF 中的原生 DIMENSION 对象只表示标注，求解关系保存在工程中。
 
 ## 用 ChatGPT 订阅审图
@@ -34,6 +34,6 @@
 
 ## 验证
 
-安装 Node.js 并完成首次启动后，在仓库目录运行 `.\.venv\Scripts\python.exe -B regression.py`，检查内置图纸、几何求解和 DXF 回读。安装 LibreDWG 后还会验证 DWG 回读。
+安装 Node.js 并完成首次启动后，在仓库目录运行 `.\.venv\Scripts\python.exe -B regression.py`，检查内置图纸、几何求解和 DXF 回读。安装 DWG 组件后还会验证 DWG 回读。若已安装 AutoCAD，可设置环境变量 `CADFLOW_ACCORE` 指向 `accoreconsole.exe`，再运行回归测试以独立执行 AUDIT 并比对 AutoCAD 另存的 DXF。
 
 项目采用 [GNU AGPL v3](LICENSE)。第三方依赖遵循各自的许可证，图标见 [Lucide 许可](Lucide-LICENSE.txt)。
