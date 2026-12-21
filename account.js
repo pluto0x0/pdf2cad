@@ -57,29 +57,51 @@ async function changeAccount(action,key){
  }catch(e){modal('切换失败','<p>'+esc(e.message)+'</p>')}
 }
 async function loginChatGPT(key){
- const tab=D?window.open('about:blank','_blank'):window;
+ const desktop=window.cadflowDesktop;
+ const tab=D&&!desktop?window.open('about:blank','_blank'):window;
  if(!tab)return toast('请允许打开 ChatGPT 登录窗口。');
  if(tab!==window)tab.opener=null;
  try{
   const data=await accountRequest('login',key);
   $('dialog').close();
-  tab.location.replace(data.url)
+  if(desktop){
+   window.chrome.webview.postMessage(data.url);
+   toast('请在系统浏览器完成登录，然后返回 CADFlow。');
+   waitDesktopLogin()
+  }else tab.location.replace(data.url)
  }catch(e){
   if(tab!==window)tab.close();
   modal('登录未开始','<p>'+esc(e.message)+'</p>')
  }
+}
+let loginWait;
+function waitDesktopLogin(){
+ clearTimeout(loginWait);
+ const until=Date.now()+900000;
+ async function poll(){
+  try{
+   const data=await accountRequest('status');
+   if(data.outcome){updateAccount(data);showLoginResult(data.outcome);return}
+  }catch{}
+  if(Date.now()<until)loginWait=setTimeout(poll,1500);
+  else toast('登录等待已超时，请重新登录。')
+ }
+ loginWait=setTimeout(poll,1200)
 }
 async function initAccount(){
  const result=new URLSearchParams(location.search).get('siwc');
  if(result)history.replaceState({},'','/');
  try{
   updateAccount(await accountRequest('status'));
+  showLoginResult(result)
+ }catch(e){toast('审查账户不可用，保留本机处理。')}
+}
+function showLoginResult(result){
   if(result==='welcome'&&planAccount()?.plan)modal('正在使用你的 ChatGPT 套餐','<p>已连接 '+esc(planAccount()?.label)+'。AI 审查会发送图纸图像和候选信息，并消耗套餐额度或点数。可以在审查账户中切回本机处理。</p><p>'+usageLink+'</p><button class="btn blue fill" onclick="$(\'dialog\').close()">知道了</button>');
   if(result==='connected'&&planAccount()?.plan)toast('已连接 ChatGPT');
   if(result==='failed')modal('未完成登录','<p>请检查网络、账户或授权是否过期，重新发起登录。</p>');
   if(result==='denied')toast('已取消本次授权。');
   if(result==='disabled'&&planAccount()&&!planAccount().plan)modal('未授权使用套餐','<p>已登录，未启用订阅审查。可以在审查账户中重新授权。</p>');
- }catch(e){toast('审查账户不可用，保留本机处理。')}
 }
 window.addEventListener('focus',async()=>{
  if(quickJob||aiTask)return;

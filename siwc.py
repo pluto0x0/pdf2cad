@@ -136,7 +136,7 @@ class Accounts:
             import win32crypt
             self.data = json.loads(win32crypt.CryptUnprotectData(self.path.read_bytes(), None, None, None, 1)[1])
         else:
-            local = Path(__file__).with_name('config.local.json').is_file()
+            local = (Path(os.environ.get('CADFLOW_DESKTOP_HOME', Path(__file__).parent)) / 'config.local.json').is_file()
             self.data = dict(host='urn:uuid:' + str(uuid.uuid4()), accounts={}, active='local' if local else 'off')
 
     def save(self):

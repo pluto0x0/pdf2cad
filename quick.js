@@ -316,6 +316,6 @@ async function versionDownload(key,kind){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(await out.blob());
   a.download=docFile.name.replace(/(\.cadflow)?\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(solved?'-solved':'-layered')+(annotate?'':'-geometry')+(key==='polyline'?'-polyline':'')+'.'+kind;
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000);toast('文件已生成，请查看浏览器下载')
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')
  }catch(e){fail(e.message)}finally{lock('')}
 }

@@ -1,0 +1,204 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: AssemblyTitle("CADFlow")]
+[assembly: AssemblyProduct("CADFlow")]
+[assembly: AssemblyVersion("1.0.0.0")]
+
+sealed class Workspace : Form {
+    readonly WebView2 view = new WebView2();
+    readonly string root = AppDomain.CurrentDomain.BaseDirectory;
+    readonly string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CADFlow");
+    readonly Label loading = new Label();
+    Process backend;
+    string origin;
+    bool closing;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int RegisterWindowMessage(string name);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
+    static readonly int ActivateMessage = RegisterWindowMessage("CADFlow.ShowWorkspace.1");
+    [STAThread] static void Main() {
+        bool first;
+        using (var mutex = new Mutex(true, @"Local\CADFlow.WebView2.1", out first)) {
+            if (!first) {
+                PostMessage(new IntPtr(0xffff), ActivateMessage, IntPtr.Zero, IntPtr.Zero);
+                return;
+            }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new Workspace());
+            GC.KeepAlive(mutex);
+        }
+    }
+    protected override void WndProc(ref Message message) {
+        if (message.Msg == ActivateMessage) {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+        }
+        base.WndProc(ref message);
+    }
+    Workspace() {
+        Text = "CADFlow  ·  PDF 转 CAD";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96,96);
+        var area = Screen.PrimaryScreen.WorkingArea;
+        Size = new Size(Math.Min(area.Width, 1380), Math.Min(area.Height, 900));
+        MinimumSize = new Size(Math.Min(960,area.Width), Math.Min(620,area.Height));
+        BackColor = Color.FromArgb(14,27,46);
+        loading.ForeColor = Color.White;
+        loading.Font = new Font("Microsoft YaHei UI", 15);
+        loading.TextAlign = ContentAlignment.MiddleCenter;
+        loading.Text = "CADFlow     正在启动本机工作台…";
+        loading.Dock = DockStyle.Fill;
+        view.Dock = DockStyle.Fill;
+        view.DefaultBackgroundColor = BackColor;
+        Controls.Add(loading);
+        Controls.Add(view);
+        loading.BringToFront();
+        Shown += Start;
+    }
+    async Task<string> StartBackend() {
+        var info = new ProcessStartInfo(Path.Combine(root, "runtime", "python.exe"), "-B host.py");
+        info.WorkingDirectory = Path.Combine(root, "app");
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
+        info.EnvironmentVariables["CADFLOW_DESKTOP_HOME"] = home;
+        backend = Process.Start(info);
+        backend.BeginErrorReadLine();
+        var process = backend;
+        var ready = Task.Run(async delegate {
+            string line;
+            while ((line = await process.StandardOutput.ReadLineAsync()) != null) {
+                int port;
+                if (line.StartsWith("CADFLOW_PORT=") && int.TryParse(line.Substring(13), out port) && port > 0 && port < 65536)
+                    return "http://127.0.0.1:" + port;
+            }
+            throw new IOException("本机转换服务启动失败。请检查程序文件是否完整。");
+        });
+        if (await Task.WhenAny(ready,Task.Delay(45000)) != ready)
+            throw new TimeoutException("本机转换服务启动超时。");
+        string address = await ready;
+        if (!closing) {
+            process.Exited += delegate {
+                if (!closing && IsHandleCreated) BeginInvoke((Action)delegate {
+                    if (!closing) MessageBox.Show(this, "转换服务已停止，请重新启动 CADFlow。", "CADFlow");
+                });
+            };
+            process.EnableRaisingEvents = true;
+        }
+        return address;
+    }
+    void OpenExternal(string target) {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch { MessageBox.Show(this, "无法打开系统浏览器，请检查默认浏览器设置。", "CADFlow"); }
+    }
+    async void Start(object sender, EventArgs args) {
+        try {
+            Directory.CreateDirectory(home);
+            var backendTask = StartBackend();
+            var env = await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"WebView2"));
+            if (closing) return;
+            await view.EnsureCoreWebView2Async(env);
+            origin = await backendTask;
+            if (closing) return;
+            var web = view.CoreWebView2;
+            web.Settings.AreDevToolsEnabled = false;
+            web.Settings.AreHostObjectsAllowed = false;
+            web.Settings.IsStatusBarEnabled = false;
+            web.Settings.IsPasswordAutosaveEnabled = false;
+            web.Settings.IsGeneralAutofillEnabled = false;
+            web.Settings.AreDefaultContextMenusEnabled = false;
+            web.NavigationStarting += (s,e) => {
+                if (e.Uri != origin + "/" && !e.Uri.StartsWith("blob:" + origin + "/")) e.Cancel = true;
+            };
+            web.NewWindowRequested += (s,e) => {
+                e.Handled = true;
+                if (e.Uri == "https://chatgpt.com/settings/usage") OpenExternal(e.Uri);
+            };
+            web.WebMessageReceived += (s,e) => {
+                if (e.Source != origin + "/") return;
+                string url;
+                try { url = e.TryGetWebMessageAsString(); } catch { return; }
+                if (System.Text.RegularExpressions.Regex.IsMatch(url,
+                    "^" + System.Text.RegularExpressions.Regex.Escape(origin) + @"/auth/start\?ticket=[A-Za-z0-9_-]{32}$"))
+                    OpenExternal(url);
+            };
+            web.DownloadStarting += SaveFile;
+            web.DocumentTitleChanged += (s,e) => {
+                Text = web.DocumentTitle.StartsWith("CADFlow") ? web.DocumentTitle : "CADFlow  ·  " + web.DocumentTitle;
+            };
+            web.NavigationCompleted += (s,e) => {
+                if (e.IsSuccess) { loading.Hide(); view.Focus(); }
+                else if (web.Source != origin + "/") loading.Text = "无法打开工作台，请重启 CADFlow。";
+            };
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.cadflowDesktop=true;");
+            web.Navigate(origin + "/");
+        } catch (WebView2RuntimeNotFoundException) {
+            if (closing) return;
+            if (MessageBox.Show(this,"需要 Microsoft Edge WebView2 运行时。现在打开微软官方下载页吗？",
+                "CADFlow",MessageBoxButtons.YesNo) == DialogResult.Yes)
+                OpenExternal("https://developer.microsoft.com/microsoft-edge/webview2/#download-section");
+            Close();
+        } catch(Exception ex) {
+            if (closing) return;
+            MessageBox.Show(this,ex.Message,"CADFlow 启动失败",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            Close();
+        }
+    }
+    void SaveFile(object sender, CoreWebView2DownloadStartingEventArgs e) {
+        var operation = e.DownloadOperation;
+        string ext = Path.GetExtension(e.ResultFilePath).ToLowerInvariant();
+        if (!operation.Uri.StartsWith("blob:" + origin + "/") || (ext!=".json" && ext!=".dxf" && ext!=".dwg")) {
+            e.Cancel = true;
+            return;
+        }
+        var defer = e.GetDeferral();
+        e.Handled = true;
+        BeginInvoke((Action)delegate {
+            try {
+                using (var dialog = new SaveFileDialog()) {
+                    dialog.FileName = Path.GetFileName(e.ResultFilePath);
+                    dialog.Filter = ext.Substring(1).ToUpperInvariant() + " 文件|*" + ext;
+                    dialog.DefaultExt = ext.Substring(1);
+                    dialog.OverwritePrompt = true;
+                    dialog.RestoreDirectory = true;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
+                    e.ResultFilePath = dialog.FileName;
+                    operation.StateChanged += (s,a) => {
+                        if (closing) return;
+                        if (operation.State == CoreWebView2DownloadState.Completed)
+                            view.CoreWebView2.ExecuteScriptAsync("toast('文件已保存')");
+                        if (operation.State == CoreWebView2DownloadState.Interrupted)
+                            view.CoreWebView2.ExecuteScriptAsync("toast('保存失败，请检查目标路径或磁盘空间')");
+                    };
+                }
+            } catch { e.Cancel = true; }
+            finally { defer.Complete(); }
+        });
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e) {
+        closing = true;
+        view.Dispose();
+        if (backend != null) {
+            try {
+                backend.StandardInput.Close();
+                backend.WaitForExit(2000);
+            } catch (InvalidOperationException) {}
+            backend.Dispose();
+        }
+        base.OnFormClosed(e);
+    }
+}

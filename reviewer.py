@@ -1,6 +1,7 @@
 """Constrained vision review. No model-authored code or geometry is executed."""
 import json, re, urllib.request as http, urllib.error, socket, base64, struct
 from pathlib import Path
+import os
 
 BASE = 'http://127.0.0.1:8317/v1'
 DEFAULT = 'gpt-6.2-sol'
@@ -11,11 +12,11 @@ class LocalOnly(http.HTTPRedirectHandler):
 client = http.build_opener(http.ProxyHandler({}), LocalOnly())
 def call(path, body=None):
     try:
-        key = json.loads(Path(__file__).with_name('config.local.json').read_text(encoding='utf-8-sig'))['key']
+        key = json.loads((Path(os.environ.get('CADFLOW_DESKTOP_HOME', Path(__file__).parent)) / 'config.local.json').read_text(encoding='utf-8-sig'))['key']
         if not isinstance(key,str) or not key.strip() or not key.isascii() or not key.isprintable():
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError):
-        raise ValueError('请在服务目录的 config.local.json 中配置内部 API 密钥。')
+        raise ValueError('请在 config.local.json 中配置本机 API 密钥。')
     try:
         data = None if body is None else json.dumps(body,allow_nan=False).encode()
         request = http.Request(BASE+path, data, {'Authorization':'Bearer '+key,'Content-Type':'application/json'})

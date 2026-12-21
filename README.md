@@ -2,6 +2,10 @@
 
 在 Windows 本机把矢量工程图 PDF 转换为可编辑的 DXF，可选导出 DWG。无需安装 AutoCAD。工作台支持分离零件轮廓与标注、恢复圆弧和内孔、按图纸尺寸校准比例，以及使用 libslvs 求解二维参数约束。
 
+## Windows 桌面版
+
+桌面应用内置 Python、libslvs 和 LibreDWG，使用 WebView2 显示本机工作台。运行 `Build-Windows.cmd` 构建 EXE 和便携 ZIP，详见[桌面版说明](desktop/桌面版说明.md)。
+
 ## 快速开始
 
 1. 在 Windows x64 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，克隆本仓库或解压源码。

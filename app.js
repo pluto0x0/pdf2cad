@@ -1671,7 +1671,7 @@ async function output(k){
     blob=await (await req('/export',JSON.stringify({...x,poly:!!st.poly,dwg:k==='dwg'}))).blob()
    }
   }
-  let a=document.createElement('a');a.download=docFile.name.replace(/\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(activeSketch()?'-solved':'-selection')+'.'+(k==='json'?'cadflow.json':k);a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);toast('文件已生成，请查看浏览器下载')
+  let a=document.createElement('a');a.download=docFile.name.replace(/\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(activeSketch()?'-solved':'-selection')+'.'+(k==='json'?'cadflow.json':k);a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')
  }catch(e){fail(e.message)}finally{lock('')}
 }
 function picked(p,hit){
