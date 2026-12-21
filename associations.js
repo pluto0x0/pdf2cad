@@ -326,7 +326,7 @@ function graphGraphic(){
  const r=st.solution,g=r.output,z=skSize(),s=st.skScale,y='#ffd378';let out='';
  for(const [,closed,v] of g.shapes)out+=path(chain(v,closed),'#62e6d4',1.4);
  const holes=new Map();
- for(let [i,x,b,d] of g.circles){holes.set(i,[x,b,d]);out+=circle([x,b],d/2,'#88c0ff',1.6)}
+ for(let [i,x,b,d,l] of g.circles){holes.set(i,[x,b,d]);out+=l==='CONSTRUCTION'?circle([x,b],d/2,'#7195b8',1,'none','stroke-dasharray="9 4 2 4"'):circle([x,b],d/2,'#88c0ff',1.6)}
  const label=(p,t,ang=0)=>textSVG(...p,t,y,z,ang),dv=v=>fmt(v,4);
  if(!st.noDims)for(const spec of g.dims){
   let [k,a,b,d]=spec;

@@ -69,7 +69,7 @@ async function loadSketch(file){
   const obj=JSON.parse(await file.text());
   if(obj.format!=='cadflow.slvs/1'||!obj.model||!obj.values||!(obj.scale>0&&obj.scale<=10000))throw Error('请选择 CADFlow 参数工程。');
   const solved=await askSolver({model:obj.model,values:obj.values});
-  cancelQuick();stopReview();endPicking();areaDrafts.clear();showSimple(preferences.auto);const scale=+obj.scale;
+  cancelQuick();stopReview();endPicking();areaDrafts.clear();showSimple(preferences.auto);const scale=solved.model.kind==='design'?solved.model.plan.scale:+obj.scale;
   const vs=solved.output?[[0,0],[Math.max(1,...solved.output.shapes.flatMap(s=>s[2].map(p=>p[0])),...solved.output.circles.map(c=>c[1]+c[3]/2)),solved.output.height]]:solved.loops.flat(),w=Math.max(...vs.map(p=>p[0]))/scale,h=Math.max(...vs.map(p=>p[1]))/scale;
   D={project:true,page:0,n:1,w,h,image:'',layers:[],paths:0,arrows:[],lines:[],circles:[],texts:[],paper:new Map(),dwg:solved.dwg};
   docFile=file;st={scale,edits:{},dims:[],eps:.1,min:0,enabled:[],solution:solved,skScale:scale,past:[]};
@@ -98,9 +98,9 @@ function solverPane(old){
  const r=st.solution;
  return head(esc(r.model.name),'libslvs · '+solutionSummary())+'<div class="solveBody">'+
  '<div class="solveReport"><b>已求解</b><span>子系统自由度 '+r.dof+'</span><span>相切点 '+r.contacts+'</span></div>'+
- '<div class="small">倍率 '+fmt(st.skScale,6)+' · '+r.count+' 条显式约束<br>'+esc(r.model.desc)+'</div>'+graphReport(r)+
+ '<div class="small">倍率 '+fmt(st.skScale,6)+' · '+r.count+' 条显式约束<br>'+esc(r.model.desc)+'</div>'+graphReport(r)+designReport(r)+
  (st.skError?note(esc(st.skError)+' 已回退。','warning'):'')+
- '<div class="row spread"><b>驱动参数 · mm</b><button class="link" onclick="solveValues(st.past.at(-1),true)" '+(!st.past.length?'disabled':'')+'>撤销</button></div>'+
+ '<div class="row spread"><b>驱动参数 · mm / 数量</b><button class="link" onclick="solveValues(st.past.at(-1),true)" '+(!st.past.length?'disabled':'')+'>撤销</button></div>'+
  '<div class="skFields">'+r.model.params.map(([k,t,v,src],i)=>'<label class="skRow"><span>'+esc(t)+'<small class="'+(src.startsWith('标注')?'read':'estimate')+'">'+(r.values[k]!==v?'已修改 · ':'')+esc(src)+'</small></span><input class="edit" aria-label="'+esc(t)+'" type="number" step="any" min=".0001" value="'+Number(r.values[k])+'" onchange="changeValue('+i+',this.valueAsNumber)"></label>').join('')+'</div>'+
  '<div class="row spread"><button class="link" onclick="solveValues({})">还原初始参数</button><button class="link" onclick="output(&quot;json&quot;)">保存工程</button></div>'+
  '<label class="option"><input type="checkbox" onchange="st.noDims=!this.checked;fit()" '+(!st.noDims?'checked':'')+'>显示并导出普通尺寸</label>'+

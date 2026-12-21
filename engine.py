@@ -39,9 +39,15 @@ def flatten(q,level=0):
  avg=lambda u,v:[(u[i]+v[i])/2 for i in range(2)]
  e,f,g=avg(a,b),avg(b,c),avg(c,d);h,i=avg(e,f),avg(f,g);j=avg(h,i)
  return flatten([a,e,h,j],level+1)+flatten([j,i,g,d],level+1)
-def analyze(raw,page):
- if b'%PDF-' not in raw[:1024]:raise ValueError('请选择有效的 PDF 文件。')
- with PDF_LOCK,fitz.open(stream=raw,filetype='pdf') as doc:
+def analyze(raw,page,image_only=False):
+ kind='png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'jpeg' if raw.startswith(b'\xff\xd8\xff') else 'pdf'
+ if kind=='pdf' and b'%PDF-' not in raw[:1024]:raise ValueError('请选择 PDF、PNG 或 JPEG 图纸。')
+ if kind!='pdf':
+  try:
+   image=fitz.mupdf.fz_new_image_from_buffer(fitz.mupdf.fz_new_buffer_from_copied_data(raw))
+   if image.w()*image.h()>50000000:raise ValueError('图片超过 5000 万像素。')
+  except (RuntimeError,TypeError):raise ValueError('图片无效。')
+ with PDF_LOCK,fitz.open(stream=raw,filetype=kind) as doc:
   if doc.needs_pass:raise ValueError('请先解除 PDF 打开密码。')
   if not 0<=page<len(doc):raise ValueError('页码超出范围。')
   p=doc[page];matrix=p.rotation_matrix
@@ -52,6 +58,8 @@ def analyze(raw,page):
   if min(width,height)<.1 or max(width,height)>50000:raise ValueError('页面尺寸异常。')
   pix=p.get_pixmap(matrix=fitz.Matrix(*([min(5,2600/max(p.rect.width,p.rect.height))]*2)),alpha=False)
   data=dict(n=len(doc),page=page,w=width,h=height,image=base64.b64encode(pix.tobytes('png')).decode(),dwg=has_dwg(),solver="libslvs 3.3",rotation=p.rotation)
+  if kind!='pdf' or image_only:
+   return dict(**data,raster=True,dropped=0,trimmed=0,layers=[],lines=[],circlePaths=[],linePaths=[],lineInk=[],circles=[],texts=[],textBoxes=[],arrows=[],arrowPaths=[],flat=0,paths=0)
   paths=[];clipStack=[]
   for z in p.get_drawings(extended=True):
    level=z.get('level',0)
@@ -156,7 +164,7 @@ def analyze(raw,page):
      texts.append([x,y,msg[:1500],round(rec['size']*K,4),round(angle,3),*xy((r.tl+r.br)*.5)])
      a,b=xy(r.tl),xy(r.br)
      textBoxes.append([min(a[0],b[0]),min(a[1],b[1]),max(a[0],b[0]),max(a[1],b[1])])
-  data.update(dropped=dropped,trimmed=trimmed,layers=layers,lines=lines,circlePaths=circlePaths,linePaths=linePaths,lineInk=lineInk,circles=circles,texts=texts,textBoxes=textBoxes,arrows=arrows,arrowPaths=arrowPaths,flat=flat,paths=len(paths))
+  data.update(raster=not (lines or circles),dropped=dropped,trimmed=trimmed,layers=layers,lines=lines,circlePaths=circlePaths,linePaths=linePaths,lineInk=lineInk,circles=circles,texts=texts,textBoxes=textBoxes,arrows=arrows,arrowPaths=arrowPaths,flat=flat,paths=len(paths))
   return data
 
 def number(z):
@@ -223,7 +231,12 @@ def create_dxf(data):
  for i,x,y,dia,l in circles:
   if type(i)!=int or number(dia)<=0:raise ValueError('圆直径必须为正数。')
   p=to((x,y));centers[i]=(p,dia/2)
-  m.add_circle(p,dia/2,dxfattribs=lay(l))
+  if l=='CONSTRUCTION':
+   if not dims:continue
+   if 'CENTER' not in d.linetypes:d.linetypes.add('CENTER',pattern=[10.,6.,-1.5,1.,-1.5])
+   attrib=dict(**layer('CONSTRUCTION',5),linetype='CENTER')
+  else:attrib=lay(l)
+  m.add_circle(p,dia/2,dxfattribs=attrib)
  if not sketch:
   for x,y,t,r,a in data.get('texts',[]):
    t=''.join(c for c in str(t)[:1500] if c.isprintable())
@@ -306,9 +319,9 @@ def signature(doc):
  def vec(p):return (round(round(p[0],10),5),round(round(p[1],10),5))
  def sig(e):
   k=e.dxftype();a=e.dxf
-  if k in ('LINE','CIRCLE','ARC','LWPOLYLINE') and a.layer!='GEOMETRY':raise ValueError('几何图层不一致。')
+  if k in ('LINE','CIRCLE','ARC','LWPOLYLINE') and a.layer!='GEOMETRY' and not (k=='CIRCLE' and a.layer=='CONSTRUCTION'):raise ValueError('几何图层不一致。')
   if k=='LINE':return k,*sorted([vec(a.start),vec(a.end)])
-  if k=='CIRCLE':return k,vec(a.center),round(a.radius,5)
+  if k=='CIRCLE':return k,a.layer,vec(a.center),round(a.radius,5)
   if k=='ARC':return k,vec(a.center),round(a.radius,5),round(a.start_angle%360,5)%360,round(a.end_angle%360,5)%360
   if k=='DIMENSION':
    v=e.get_measurement()

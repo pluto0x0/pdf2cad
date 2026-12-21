@@ -193,8 +193,9 @@ function areaTool(tool,refresh=true){
 function areaBar(){
  const {areas,tool,subset}=picking,n=areas.length;
  const count=subset.lines.length+subset.circles.length;
- const empty=n&&!count&&!subset.texts.length;
+ const empty=n&&!count&&!subset.texts.length&&!D.raster&&!(preferences.design&&preferences.ai&&aiEnabled());
  const hint=empty?'选区内没有完整图元，请扩大选区或清空重选。':
+  D.raster?'位图模式 · 保留目标轮廓及尺寸标注，选区外像素将被遮挡。':
   tool==='pan'?'拖动画布平移，滚轮缩放。切换到矩形或自由路径继续选择。':
   (tool==='free'?'按住拖动，松开自动闭合。':'拖动框选，可多次添加。')+'仅保留选区并集内的完整图元，请包含所需标注。';
  const title=n?'已选 '+n+' 个区域':'选择保留区域';

@@ -1,0 +1,140 @@
+// Only compact, optional measurements leave the client. Raw loops stay local.
+function designDraft(src){
+ const drafts={}, hints={units:'纸面mm，相对图像左上角',loops:[],circles:[],texts:[],scale:work.suggestion||null};
+ const f=x=>+x.toFixed(4);
+ for(const [,closed,v] of work.exportShapes){
+  if(!closed||v.length<2||v.length>500||hints.loops.length>=60)continue;
+  const x=v.map(p=>p[0]-src.x),y=v.map(p=>p[1]-src.y),id='L'+(hints.loops.length+1);
+  drafts[id]=v;
+  hints.loops.push({id,bbox:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)].map(f),edges:v.length,arcs:v.filter(p=>p[2]).length});
+ }
+ for(const i of work.ids.slice(0,120)){
+  const [x,y,d]=point(i);hints.circles.push([x-src.x,y-src.y,d].map(f));
+ }
+ for(const [x,y,t] of D.texts)if(x>=src.x&&x<=src.x+src.w&&y>=src.y&&y<=src.y+src.h&&/[0-9]/.test(t)&&t.length<=36&&hints.texts.length<100)hints.texts.push([f(x-src.x),f(y-src.y),t]);
+ const tolerances=(D.owners?.diameters||[]).filter(d=>d.tol&&work.ids.includes(d.i))
+  .map(d=>[...D.circles[d.i].slice(0,2),d.target,d.tol]);
+ return {drafts,hints,tolerances};
+}
+// Reject a new crossing edge as a unit, including gaps between separate lassos.
+function checkDesignAreas(result,areas){
+ if(!areas?.length)return result;
+ const keep=areaUnion(areas),s=result.model.plan.scale;
+ const bad=()=>{throw Error('图形跨出选区并集，请检查定位或扩大选区。')};
+ for(const [,closed,v] of result.output.shapes){
+  for(let i=0;i<v.length-(closed?0:1);i++){
+   const [x,y,t]=v[i],[u,w]=v[(i+1)%v.length];
+   if(!keep.edge([x/s,y/s,u/s,w/s,t]))bad()
+  }
+ }
+ for(const [,x,y,d] of result.output.circles)if(!keep.circle([x/s,y/s,d/s]))bad();
+ return result
+}
+function designImage(src){
+ let c=src.c;
+ for(;;){
+  const url=c.toDataURL();
+  if(url.length<=10000000)return url;
+  const small=makeCanvas(Math.ceil(c.width*.8),Math.ceil(c.height*.8));
+  small.getContext('2d').drawImage(c,0,0,small.width,small.height);c=small
+ }
+}
+function designPreview(src,solution){
+ const c=makeCanvas(src.c.width,src.c.height),ctx=c.getContext('2d'),scale=solution.model.plan.scale;
+ ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
+ ctx.scale(c.width/src.w,c.height/src.h);ctx.translate(-src.x,-src.y);ctx.scale(1/scale,1/scale);
+ ctx.lineWidth=1.9*src.w*scale/c.width;
+ for(const [,closed,v] of solution.output.shapes)ctx.stroke(new Path2D(chain(v,closed)));
+ for(const [,x,y,d,l] of solution.output.circles){
+  ctx.strokeStyle=l?'#246cdf':'#000';ctx.beginPath();ctx.arc(x,y,d/2,0,Math.PI*2);ctx.stroke()
+ }
+ return c.toDataURL()
+}
+function designReport(solution){
+ const m=solution.model;
+ if(m.kind!=='design')return '';
+ const review=m.review||{},edited=m.params.some(([k,,v])=>solution.values[k]!==v);
+ return '<div class="bindCard"><b>视觉重建 · '+esc(review.state||'未复核')+'</b><div class="small">'+esc(review.model||'')+
+  ' · '+m.plan.ops.length+' 条指令 · '+Object.keys(m.drafts).length+' 条参考轮廓</div>'+
+  (edited?note('复核记录仅对应初始参数。','warning'):'')+
+  (review.findings||[]).map(t=>'<p>'+esc(t)+'</p>').join('')+
+  '<details><summary>查看绘图指令与参数依据</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+
+  esc(m.plan.ops.map(o=>o.tool+'  '+o.args.join('  ')).join('\n')+'\n\n'+m.plan.params.map(p=>p.key+' · '+p.name+' '+p.value+'  '+p.evidence).join('\n'))+'</pre></details></div>'
+}
+function retainDesign(before,after){
+ const values=after.model.plan.params.filter(p=>p.source==='printed').map(p=>p.value);
+ for(const p of before.model.plan.params.filter(p=>p.source==='printed')){
+  const i=values.indexOf(p.value);if(i<0)return false;
+  values.splice(i,1)
+ }
+ return after.holes.length>=before.holes.length&&after.loops.length>=before.loops.length&&
+  after.dims.length>=before.dims.length
+}
+async function launchDesign(){
+ if(D.project||picking||quickJob)return;
+ if(!aiEnabled())return accountMenu();
+ const page=st,job=quickJob={page,controller:new AbortController(),canSkip:true};
+ if(!activeSketch())setView(1);
+ const valid=()=>quickJob===job&&page===st,signal=job.controller.signal;
+ const check=preferences.check,withDraft=preferences.draft&&!D.raster;
+ st.quick={};st.reviewError='';
+ quickStatus(job,'视觉重建 · 读取图纸','正在连接 '+aiDestination());
+ try{
+  const res=await fetch('/models',{headers:accountHeaders(),signal}),models=await res.json();
+  if(!valid())return;
+  if(!res.ok||!models.models?.length)throw Error(models.error||'没有可用的绘图模型');
+  modelNames=models.names||{};aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
+  const src=await sourceImage();if(!valid())return;
+  const {x,y,w,h}=src,original=designImage(src),{drafts,hints,tolerances=[]}=withDraft?designDraft(src):{drafts:{},hints:null};
+  async function request(phase,previous,error,preview){
+   const images=preview?[original,preview]:[original];
+   const r=await fetch('/design',{method:'POST',headers:accountHeaders(),signal,
+    body:JSON.stringify({model:job.model,phase,paper:{w,h},images,hints,previous,error})});
+   const data=await r.json();
+   if(!r.ok)throw Error(data.error||'无法读取绘图方案。');
+   if(!valid())throw Error('已取消');
+   return data
+  }
+  function solve(plan){
+   if(!valid())throw Error('已取消');
+   quickStatus(job,'本机求解 · libslvs','检查轮廓、阵列、尺寸和选区边界');
+   return askSolver({model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances}}).then(r=>checkDesignAreas(r,page.areas))
+  }
+  quickStatus(job,'视觉重建 · 生成参数草图',job.model+' · '+(hints?'原图与矢量参考':'仅使用选区图像'));
+  let plan=await request('plan'),result;
+  try{result=await solve(plan)}catch(e){
+   if(!valid())return;
+   quickStatus(job,'视觉重建 · 修正绘图指令',e.message);
+   plan=await request('repair',plan,e.message);result=await solve(plan)
+  }
+  if(!valid())return;
+  const review={model:job.model,state:'未复核',findings:[]};
+  if(check){
+   quickStatus(job,'视觉复核 · 对照原图','核对视图、孔位和标注，保留通过本机校验的草图');
+   try{
+    const r=await request('check',plan,null,designPreview(src,result));
+    review.findings=r.findings;
+    review.state=r.verdict==='pass'?'模型已比对':'待核实';
+    if(r.verdict==='revise'&&r.replacement){
+     const revised=await solve(r.replacement);
+     if(retainDesign(result,revised)){result=revised;review.state='已修订，待核实'}
+     else review.findings.push('修订可能遗漏原有尺寸或特征，已保留初稿。')
+    }
+   }catch(e){review.state='保留初稿，待核实';review.findings.push(e.message)}
+  }
+  if(!valid())return;
+  result.model.review=review;
+  installGraph(result);st.skScale=result.model.plan.scale;st.noDims=false;
+  st.quick={warning:true};setView(0);fit()
+ }catch(e){
+  if(!valid())return;
+  st.reviewError=e.message;st.quick={warning:true,message:'视觉重建失败 · '+e.message};
+  if(!hasGeometry())setView(1)
+ }finally{
+  if(valid()){quickJob=null;panel();draw()}
+ }
+}
+function restartDesign(){
+ if(st.dirty&&!confirm('重新绘图将替换当前参数修改，继续吗？'))return;
+ launchDesign()
+}

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 import json,sys,webbrowser,urllib.request,subprocess,threading
 from updates import Updates, VERSION
 from reviewer import models, review
+from designer import request_plan
 from siwc import Accounts
 import secrets,time
 from engine import analyze,create_dxf,dwg_from_dxf,has_dwg
@@ -87,19 +88,19 @@ class Handler(BaseHTTPRequestHandler):
   if route=='/favicon.ico':return self.reply(b'',204)
   if route=='/chatgpt-logo-white.svg':return self.reply((ROOT/'chatgpt-logo-white.svg').read_bytes(),200,'image/svg+xml')
   if route=='/sample.pdf':return self.reply((ROOT/'sample.pdf').read_bytes(),200,'application/pdf')
-  if route not in ['/','/app.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/selection.js','/quick.css']:return self.msg('Not found',404)
+  if route not in ['/','/app.js','/design.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/selection.js','/quick.css']:return self.msg('Not found',404)
   name={'/':'index.html'}.get(route,route[1:])
   self.reply((ROOT/name).read_bytes(),200,'text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
  def do_POST(self):
   if not self.valid() or self.headers.get('Origin')!='http://'+self.headers['Host'] or self.headers.get('X-CADFlow')!='1':return self.msg('请从本机工作台发起操作。',403)
-  pool=review_slots if urlsplit(self.path).path=='/review' else slots
+  pool=review_slots if urlsplit(self.path).path in ('/design','/review') else slots
   if not pool.acquire(timeout=30 if pool is review_slots else 3):return self.msg('任务繁忙，请稍后重试。',429)
   try:
    self.connection.settimeout(120)
    url=urlsplit(self.path);page=int(parse_qs(url.query).get('page',['0'])[0])
    size=int(self.headers.get('Content-Length','0'))
    if not 0<size<=60*1024**2:return self.msg('文件为空或超过 60 MB。')
-   if url.path=='/review' and size>20*1024**2:return self.msg('图片过大，请先框选一个视图。')
+   if url.path in ('/design','/review') and size>20*1024**2:return self.msg('图片过大，请先框选一个视图。')
    raw=self.rfile.read(size)
    if len(raw)!=size:raise ValueError('文件未完整接收。')
    if url.path=='/updates':
@@ -110,10 +111,12 @@ class Handler(BaseHTTPRequestHandler):
      return self.msg('无法检查更新。请检查网络或稍后重试。',503)
     return self.reply(json.dumps(state).encode())
    if url.path=='/account':return self.account(raw)
+   if url.path=='/design':
+    return self.reply(json.dumps(request_plan(json.loads(raw),accounts,self.headers.get('X-CADFlow-Session'))).encode())
    if url.path=='/review':
     return self.reply(json.dumps(review(json.loads(raw),accounts,self.headers.get('X-CADFlow-Session'))).encode())
    if url.path=='/parse':
-    data=analyze(raw,page)
+    data=analyze(raw,page,image_only=parse_qs(url.query).get('image')==['1'])
     return self.reply(json.dumps(data,separators=(',',':'),allow_nan=False).encode())
    elif url.path=='/solve':
     result=solve(json.loads(raw));result['dwg']=has_dwg()

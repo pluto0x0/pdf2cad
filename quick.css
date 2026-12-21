@@ -6,7 +6,8 @@
 #app.simple.wide:not(.start) main{grid-column:2}
 #app.simple #surface{cursor:grab}
 #app.simple #surface:active{cursor:grabbing}
-#app.simple h1 small{display:none}
+#app.simple h1 small{color:#3161ad;font-size:12px;margin-left:4px}
+@media(max-width:1050px){#app.simple h1 small{display:none}}
 #app.simple header{padding:0 clamp(14px,2.4vw,42px);gap:14px}
 #app.simple #advanced{color:#3158a3;border-color:#cbd9f1;background:#f6f9ff}
 #app.simple #advanced:hover{background:#eaf2ff}

@@ -39,8 +39,9 @@ function makeCanvas(w,h){
  let c=document.createElement('canvas');c.width=w;c.height=h;return c
 }
 async function sourceImage(){
- const img=new Image();img.src='data:image/png;base64,'+D.image;await img.decode();
- const [x,y,u,v]=st.region||D.areaBox||[0,0,D.w,D.h],sx=img.width/D.w,sy=img.height/D.h;
+ const sheet=D,region=st.region;
+ const img=new Image();img.src='data:image/png;base64,'+sheet.image;await img.decode();
+ const [x,y,u,v]=region||sheet.areaBox||[0,0,sheet.w,sheet.h],sx=img.width/sheet.w,sy=img.height/sheet.h;
  // Clip the source before constructing any crops. No pixels beyond the selection.
  const a=Math.ceil(x*sx),b=Math.ceil(y*sy),w=Math.floor(u*sx)-a,h=Math.floor(v*sy)-b;
  if(w<2||h<2)throw Error('选区过小，请扩大范围。');

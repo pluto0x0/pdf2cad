@@ -396,6 +396,9 @@ def arc_check(v):
     require(err<1e-5,'相切残差超限。')
     return tangent,err
 def run(req):
+    if req.get('model',{}).get('kind')=='design':
+        from designsolve import solve_design
+        return solve_design(req)
     if req.get('graph') or req.get('model',{}).get('kind')=='graph':
         from graphsolve import solve_graph
         return solve_graph(req,(require,number,center,dist,System,resultpt,fillet_ids,blends,within,perimeter))

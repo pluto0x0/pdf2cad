@@ -61,7 +61,7 @@ sealed class Workspace : Form {
     }
     Workspace() {
         UpdateLaunch.ClearEnvironment();
-        Text = "CADFlow  ·  PDF 转 CAD";
+        Text = "CADFlow 2.0 原型  ·  图纸转 CAD";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;

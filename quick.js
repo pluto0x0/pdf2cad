@@ -1,6 +1,6 @@
 'use strict';
 // The simple and advanced views share the same per-page editing state.
-const preferences={auto:true,ai:true,cadVersion:'R2007'};
+const preferences={auto:true,ai:true,design:true,draft:true,check:true,cadVersion:'R2007'};
 const cadVersions=['R2007','R2010','R2013'];
 function cadVersionSelector(settings=false){
  const attrs=settings?'id="prefCadVersion"':'data-cad-version onchange="setCadVersion(this.value)"';
@@ -41,25 +41,30 @@ function switchMode(i){
  }
 }
 function quickHelp(){
- modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。拖动矩形或自由路径，可多次添加区域。仅保留完全在选区并集内的图元，请一并选中所需标注。也可直接保留整页。确认后工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将选定范围内的图像、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
+ modal('使用说明','<h3>上传与下载</h3><p>选择或拖入 PDF、PNG 或 JPEG。开启 AI 后默认由视觉模型根据图像生成参数草图，矢量仅供参考。扫描件和图片需要启用 AI。拖动矩形或自由路径，可多次添加区域。仅保留完全在选区并集内的图元，请一并选中所需标注。也可直接保留整页。确认后工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将选定范围内的图像、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
 }
 function quickSettings(){
- modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>确认范围后自动处理并显示预览</label><p>关闭后确认范围即可进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将选定范围内的图像（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>以上设置在确认新选区或打开新页时生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
- const sync=()=>$('autoAI').disabled=!$('autoStart').checked;
- $('autoStart').onchange=sync;sync();
+ modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>确认范围后自动处理并显示预览</label><p>关闭后确认范围即可进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>使用 AI 处理图纸</label><p>将选定范围内的图像（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><label class="option"><input type="checkbox" id="useDesign" '+(preferences.design?'checked':'')+'>2.0 · 由视觉模型重建参数草图</label><p>关闭后使用 1.x 矢量修复与 AI 审查。扫描件与图片需要视觉重建。</p><label class="option"><input type="checkbox" id="useDraft" '+(preferences.draft?'checked':'')+'>提供矢量测量值与可选轮廓</label><label class="option"><input type="checkbox" id="useCheck" '+(preferences.check?'checked':'')+'>求解后发送重建图，自动复核并尝试修订</label><p>以上设置在确认新选区或打开新页时生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
+ const sync=()=>{
+  $('autoAI').disabled=!$('autoStart').checked;
+  $('useDesign').disabled=$('autoAI').disabled||!$('autoAI').checked;
+  $('useDraft').disabled=$('useCheck').disabled=$('useDesign').disabled||!$('useDesign').checked
+ };
+ for(const id of ['autoStart','autoAI','useDesign'])$(id).onchange=sync;sync();
  $('prefSave').onclick=()=>{
+  preferences.design=$('useDesign').checked;preferences.draft=$('useDraft').checked;preferences.check=$('useCheck').checked;
   preferences.auto=$('autoStart').checked;preferences.ai=$('autoAI').checked;setCadVersion($('prefCadVersion').value);$('dialog').close();
   if(!D)welcomeCaption();else panel()
  }
 }
 function welcomeCaption(){
- $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?'自动审查已开启 · 确认后选定范围内的图像将发送至 '+aiDestination():'仅本机处理 · AI 审查已关闭'):'手动模式 · 确认范围后进入进阶面板';
+ $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?(preferences.design?'视觉重建 · ':'矢量修复 · ')+'确认后选区图像将发送至 '+aiDestination():'仅本机处理 · 矢量 PDF 可用，图片需开启 AI'):'手动模式 · 确认范围后进入进阶面板';
  $('status').textContent=preferences.auto?'自动转换':'手动处理'
 }
 function initQuick(){
  showSimple(true);
- $('welcome').querySelector('.wcard').innerHTML='<div class="heroTitle"><h2>PDF 转 CAD</h2><p>上传矢量图纸，选择区域并下载可编辑的 DXF 或 DWG</p></div>'+
- '<div class="drop" onclick="upload()"><span class="fileIcon">'+ic('cloud-upload')+'</span><b>拖放 PDF 到这里</b><small>支持多页矢量 PDF，单个文件最大 60 MB</small><button class="btn blue" onclick="event.stopPropagation();upload()">'+ic('upload')+'选择 PDF</button></div>'+
+ $('welcome').querySelector('.wcard').innerHTML='<div class="heroTitle"><h2>图纸转 CAD</h2><p>选择图纸区域，重建可编辑的参数草图，导出 DXF 或 DWG</p></div>'+
+ '<div class="drop" onclick="upload()"><span class="fileIcon">'+ic('cloud-upload')+'</span><b>拖放图纸到这里</b><small>多页 PDF、PNG 或 JPEG · 最大 60 MB</small><button class="btn blue" onclick="event.stopPropagation();upload()">'+ic('upload')+'选择图纸</button></div>'+
  '<div class="startLinks"><button onclick="sample()">'+ic('play')+'试用示例</button><i></i><button onclick="upload()">'+ic('folder-open')+'打开参数工程</button></div><button class="caption" onclick="quickSettings()">'+ic('sparkles')+'<span id="autoCaption"></span>'+ic('chevron-right')+'</button>';
  welcomeCaption()
 }
@@ -71,7 +76,9 @@ function renderQuick(){
  const report=sol?.report||[],refs=report.filter(z=>z.status==='reference').length;
  const ai=st.ai&&!staleAI()?st.ai:null;
  const pending=ai?.rows.filter(x=>!x.obsolete&&x.state==='pending').length||0;
- const list=[sol?(sol.output?'全图已求解':'参数草图已求解'):'分层视图',count+' 项标注',preferences.cadVersion];
+ const design=sol?.model.kind==='design',review=design&&sol.model.review;
+ const edited=design&&sol.model.params.some(([k,,v])=>sol.values[k]!==v);
+ const list=[design?'视觉重建 · '+(edited?'已改值，待核实':review?.state||'待核实'):sol?(sol.output?'全图已求解':'参数草图已求解'):'分层视图',count+' 项标注',preferences.cadVersion];
  if(report.length)list.push(report.filter(z=>z.status==='drive').length+' 项驱动');
  if(refs)list.push(refs+' 项参考');
  if(ai){
@@ -86,13 +93,13 @@ function renderQuick(){
  if(!D.project&&staleAI())list.push('原审查已过期');
  if(D.project&&report.some(z=>z.review==='待核实'))list.push('工程中含待核实关联');
  if(!sol&&q.error)list.push(q.error);
- const warn=!valid||!sol||refs||pending||q.warning||st.skError||staleAI()||report.some(z=>z.review==='待核实');
- const title=job?job.title:!valid?'未找到可导出的矢量图形':!sol?'分层图纸可下载':D.project?'工程已载入':'转换完成';
- const sub=!valid?'可查看原始 PDF，或在进阶面板检查图层和选区。':job?job.detail:list.join(' · ');
+ const warn=design||!valid||!sol||refs||pending||q.warning||st.skError||staleAI()||report.some(z=>z.review==='待核实');
+ const title=job?job.title:design?'参数草图 · 加工前请核对':!valid?'暂无可导出的图形':!sol?'分层图纸可下载':D.project?'工程已载入':'转换完成';
+ const sub=job?job.detail:!valid?q.message||'请启用 AI 视觉重建，或检查选区。':list.join(' · ');
  const inner='<div class="quickInfo" role="status"><span class="qIcon '+(job?'running':warn?'caution':'')+'">'+(job?'<i class="spinner"></i>':ic(warn?'triangle-alert':'check'))+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(sub)+'</p></div></div>';
  const act=job?(job.canSkip?'<button class="btn" onclick="skipQuick()">跳过 AI</button>':''):
- (valid?'<button class="btn qdwg" onclick="output(\'dwg\')" '+(!D.dwg?'disabled title="请先运行 Install-DWG.cmd"':'')+'>'+ic('download')+'下载 DWG</button><button class="btn blue" onclick="output(\'dxf\')">'+ic('download')+'下载 DXF</button>':'<button class="btn blue" onclick="upload()">选择其他 PDF</button>');
- $('quickBar').innerHTML=inner+'<div class="qActions">'+(!job&&!D.project?'<button class="link" id="reselectAreas" onclick="reselectAreas()">'+ic('crop')+'重选区域</button>':'')+(!job&&pending?'<button class="link" onclick="switchMode(4)">查看审查</button>':'')+act+'</div>';
+ (valid?'<button class="btn qdwg" onclick="output(\'dwg\')" '+(!D.dwg?'disabled title="请先运行 Install-DWG.cmd"':'')+'>'+ic('download')+'下载 DWG</button><button class="btn blue" onclick="output(\'dxf\')">'+ic('download')+'下载 DXF</button>':'<button class="btn blue" onclick="upload()">选择其他图纸</button>');
+ $('quickBar').innerHTML=inner+'<div class="qActions">'+(!job&&!D.project?'<button class="link" id="reselectAreas" onclick="reselectAreas()">'+ic('crop')+'重选区域</button>':'')+(!job&&pending?'<button class="link" onclick="switchMode(4)">查看审查</button>':'')+(!job&&design?'<button class="link" onclick="switchMode(5)">参数与复核</button>':!job&&!D.project&&preferences.design&&preferences.ai?'<button class="link" onclick="restartDesign()">'+(aiEnabled()?'视觉重建':'启用 AI')+'</button>':'')+act+'</div>';
  if(!job&&valid)$('status').textContent='第 '+(D.page+1)+' / '+D.n+' 页 · '+(sol?fmt(st.skScale,6):fmt(st.scale,6))+' 倍 · 加工前请复核'
 }
 function cancelQuick(){
@@ -333,7 +340,7 @@ async function versionDownload(key,kind){
   const out=await cadExport(data,key==='polyline',kind);
   const a=document.createElement('a');
   a.href=URL.createObjectURL(await out.blob());
-  a.download=docFile.name.replace(/(\.cadflow)?\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(solved?'-solved':'-layered')+(annotate?'':'-geometry')+(key==='polyline'?'-polyline':'')+'.'+kind;
+  a.download=docFile.name.replace(/(\.cadflow)?\.(pdf|png|jpe?g|json)$/i,'')+'-P'+(D.page+1)+(solved?'-solved':'-layered')+(annotate?'':'-geometry')+(key==='polyline'?'-polyline':'')+'.'+kind;
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')
  }catch(e){fail(e.message)}finally{lock('')}
 }

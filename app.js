@@ -39,10 +39,15 @@ async function openPDF(file,page=0,replace=false,reselect=false){
   return
  }
  if(/\.json$/i.test(file.name))return loadSketch(file);
- if(file.size>60*1024**2)return fail('单份 PDF 上限为 60 MB。');
- lock('正在读取 PDF 第 '+(page+1)+' 页…');
+ if(file.size>60*1024**2)return fail('单个文件上限为 60 MB。');
+ lock('正在读取图纸第 '+(page+1)+' 页…');
  try{
-  let data=await (await req('/parse?page='+page,file)).json();
+  let data;
+  try{data=await (await req('/parse?page='+page,file)).json()}
+  catch(e){
+   if(!(preferences.auto&&preferences.design&&preferences.ai&&aiEnabled()&&/\.pdf$/i.test(file.name)))throw e;
+   data=await (await req('/parse?image=1&page='+page,file)).json()
+  }
   const saved=file===docFile&&states[page];
   const resume=saved&&!reselect&&!areaDrafts.has(page);
   if(resume){
@@ -73,8 +78,10 @@ function enterPage(data,saved,areas){
  if(first&&D.owners.objects.size){st.repair=true;st.tangent=true;rebuild()}
  if(first&&work.scaleCount>=3&&work.scaleCount>=work.pairs*.7&&Math.abs(work.suggestion-1)>.001){st.scale=work.suggestion;st.eps=Math.max(.1,.069*st.scale);st.fromDims=true;rebuild()}
  showSimple(first?preferences.auto:isSimple());go(isSimple()?6:0);
- if(first&&preferences.auto)launchQuick();
- if(!work.lines.length&&!work.ids.length)toast('未发现矢量几何，可在原图上量取距离。')
+ if(first&&preferences.auto){
+  if(preferences.design&&preferences.ai&&aiEnabled())launchDesign();else launchQuick()
+ }
+ if(!quickJob&&!work.lines.length&&!work.ids.length)toast('未发现矢量几何，可在原图上量取距离。')
 }
 // Offer a reversible fit for circular outlines from mixed strokes. The PDF
 // remains the source of truth until the user opts in.
@@ -1314,10 +1321,11 @@ function transform(){
  for(let el of $$('.world'))el.setAttribute('transform','translate('+u+' '+v+') scale('+m+')');
  $('cut')?.setAttribute('width',W*slider);$('compare').style.left=slider*100+'%';
  $('percent').textContent=Math.round(cam.z*100)+'%';
- let grid=m*10/st.scale;while(grid<15)grid*=2;while(grid>34)grid/=2;
+ const unit=step>=5&&activeSketch()?st.skScale:st.scale;
+ let grid=m*10/unit;while(grid<15)grid*=2;while(grid>34)grid/=2;
  for(let [k,val] of Object.entries({grid,major:grid*5,gx:u,gy:v}))cnv.style.setProperty('--'+k,val+'px');
  let length=grid*3;
- $('scale').innerHTML=fmt(length/m*st.scale,5)+' mm<div style="width:'+length+'px"></div>'
+ $('scale').innerHTML=fmt(length/m*unit,5)+' mm<div style="width:'+length+'px"></div>'
 }
 function world(x,y){let m=cam.s*cam.z;return [cam.x+(x-W/2)/m,cam.y+(y-H/2)/m]}
 function zoom(rate,x=W/2,y=H/2){
@@ -1383,7 +1391,7 @@ function draw(){
 }
 function sizeMM(){return st.size||(D.owners?.objects.size?Math.max(.2,D.owners.h*st.scale*.62):0)||Math.max(.05,Math.min(15,Math.max(D.w,D.h)*st.scale/88))}
 function dimension([k,a,b]){return (k==='D'?point(a)[2]:Math.abs(point(a)[k==='X'?0:1]-point(b)[k==='X'?0:1]))*st.scale}
-function setView(i){const refit=view===1||i===1;view=i;$('views').innerHTML=[isSimple()?'转换结果':'矢量图','原始 PDF','对比'].map((s,j)=>'<button class="'+(j===view?'active':'')+'" onclick="setView('+j+')">'+s+'</button>').join('');if(refit&&isSimple())fit();else draw()}
+function setView(i){const refit=view===1||i===1;view=i;$('views').innerHTML=[isSimple()?'转换结果':'矢量图','原图','对比'].map((s,j)=>'<button class="'+(j===view?'active':'')+'" onclick="setView('+j+')">'+s+'</button>').join('');if(refit&&isSimple())fit();else draw()}
 function go(i){
  if(!D)return;
  if(D.project&&i<5)return toast('工程文件只包含参数化草图');
@@ -1669,7 +1677,7 @@ function downloads(){
  ['dwg','DWG · '+format,'ACadSharp 写入并回读，校验通过后下载',!D.dwg||(!solved&&empty)]];
  if(solved)files.push(['json','参数工程 · JSON','保存求解模型与尺寸，可在独立版重新打开',false]);
  if(work.matches.length)files.push(['csv','尺寸候选 CSV','分层视图的数值、测量和来源',false]);
- const msg=solved&&st.solution.output?'<b>全图求解结果</b><br>'+solutionSummary()+' · '+st.solution.report.filter(r=>r.status==='reference').length+' 项仅参考。导出当前保留的视图。':solved?'<b>'+esc(st.solution.model.name)+'</b><br>'+solutionSummary()+(' · '+st.solution.dims.length+' 项可选标注')+'<br>只导出已求解的轮廓和孔。原图其他视图、手动标注和 PDF 背景不随工程导出。':paperPreview()+omissionText()+'当前导出未求解的分层视图。要用公称值驱动图形，请先按关联求解全图。'+(st.solution?'当前未启用求解结果。':'');
+ const msg=solved&&st.solution.report?'<b>全图求解结果</b><br>'+solutionSummary()+' · '+st.solution.report.filter(r=>r.status==='reference').length+' 项仅参考。导出当前保留的视图。':solved?'<b>'+esc(st.solution.model.name)+'</b><br>'+solutionSummary()+(' · '+st.solution.dims.length+' 项可选标注')+'<br>只导出已求解的轮廓和孔。原图其他视图、手动标注和 PDF 背景不随工程导出。':paperPreview()+omissionText()+'当前导出未求解的分层视图。要用公称值驱动图形，请先按关联求解全图。'+(st.solution?'当前未启用求解结果。':'');
  modal('导出 · '+(solved?'参数化草图':'分层视图'),note(msg)+versionPanel()+(solved&&st.skError?note('最近一次修改未通过，将导出上次有效几何。','warning'):'')+(solved&&!D.project?'<button class="link" onclick="$(&quot;dialog&quot;).close();toggleSolve(false);go(1);downloads()">改为导出分层视图（含其他视图）</button>':'')+outputOptions()+files.map(([k,t,desc,off])=>'<button class="dl" '+(off?'disabled':'')+' data-out="'+k+'">'+ic(k==='csv'||k==='json'?'file-text':'box')+'<span>'+t+'<small>'+desc+'</small></span>'+ic('download')+'</button>').join('')+note('DXF 和 DWG 保存几何与普通标注。参数联动保存在 JSON 工程中。'+(D.dwg?'':'本机未检测到 DWG 组件，可运行 Install-DWG.cmd 启用。'),'warning'));
  $$('[data-out]').forEach(b=>b.onclick=()=>output(b.dataset.out))
 }
@@ -1690,7 +1698,7 @@ async function output(k){
     blob=await (await cadExport(x,!!st.poly,k)).blob()
    }
   }
-  let a=document.createElement('a');a.download=docFile.name.replace(/\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(activeSketch()?'-solved':'-selection')+'.'+(k==='json'?'cadflow.json':k);a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')
+  let a=document.createElement('a');a.download=docFile.name.replace(/\.(pdf|png|jpe?g|json)$/i,'')+'-P'+(D.page+1)+(activeSketch()?'-solved':'-selection')+'.'+(k==='json'?'cadflow.json':k);a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')
  }catch(e){fail(e.message)}finally{lock('')}
 }
 function picked(p,hit){
@@ -1723,7 +1731,10 @@ surf.onpointermove=e=>{
  if(step>=5&&view!==1&&activeSketch()&&!st.solution.output){
   const pts=st.solution.loops.flat();
   $('pos').textContent='X '+fmt(p[0]*st.skScale-Math.min(...pts.map(q=>q[0])),2)+'　 Y '+fmt(Math.max(...pts.map(q=>q[1]))-p[1]*st.skScale,2);
- }else $('pos').textContent='X '+fmt(p[0]*st.scale,2)+'　 Y '+fmt((D.h-p[1])*st.scale,2);
+ }else{
+  const unit=step>=5&&activeSketch()?st.skScale:st.scale;
+  $('pos').textContent='X '+fmt(p[0]*unit,2)+'　 Y '+fmt((D.h-p[1])*unit,2)
+ }
  if(drag){
   let dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(Math.hypot(dx,dy)>4)drag.moved=true;
