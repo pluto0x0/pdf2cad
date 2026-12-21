@@ -30,7 +30,7 @@ $('pdf').onchange=e=>{if(e.target.files[0])openPDF(e.target.files[0]);e.target.v
 window.ondragover=e=>{e.preventDefault();if(!busy&&e.dataTransfer.types.includes('Files'))$('dropmask').hidden=false};
 window.ondragleave=e=>{if(e.relatedTarget==null)$('dropmask').hidden=true};
 window.ondrop=e=>{e.preventDefault();$('dropmask').hidden=true;if(!busy&&e.dataTransfer.files[0])openPDF(e.dataTransfer.files[0])};
-async function openPDF(file,page=0,replace=false){
+async function openPDF(file,page=0,replace=false,reselect=false){
  if(!file||busy)return;
  if(!replace&&file!==docFile&&docFile&&Object.values(states).some(s=>s.dirty)){
   modal('更换图纸',note('当前图纸有编辑记录。打开其他文件会清除当前会话，如需保留参数，请先保存工程。')+'<br><div class="row spread"><button class="btn" id="switchCancel">取消</button><button class="btn blue" id="switchOK">继续打开</button></div>');
@@ -43,29 +43,42 @@ async function openPDF(file,page=0,replace=false){
  lock('正在读取 PDF 第 '+(page+1)+' 页…');
  try{
   let data=await (await req('/parse?page='+page,file)).json();
-  findRoundPaths(data);
-  cancelQuick();stopReview();if(file!==docFile)states={};
-  docFile=file;D=data;$('app').classList.remove('project');work=null;document.title=file.name+' · CAD 重建工作台';
-  $('app').classList.remove('start');$('welcome').hidden=true;$('filename').textContent=file.name;$('filename').title=file.name;
-  $('page').innerHTML=Array.from({length:Math.min(5000,D.n)},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' / '+D.n+' 页</option>').join('');
-  $('page').value=page;$('page').hidden=D.n===1;
-  const first=!states[page];st=states[page]??={fitCircles:true,enabled:D.layers.map(()=>true),scale:1,eps:.1,repair:false,fill:true,text:false,region:null,min:0,edits:{},dims:[],dirty:false};
-  sel=-1;selG=-1;selM=-1;search='';measureMode='';cam={};mode(0);rebuild();
-  if(first&&D.owners.objects.size){st.repair=true;st.tangent=true;rebuild()}
-  if(first&&work.scaleCount>=3&&work.scaleCount>=work.pairs*.7&&Math.abs(work.suggestion-1)>.001){st.scale=work.suggestion;st.eps=Math.max(.1,.069*st.scale);st.fromDims=true;rebuild()}
-  if(first&&preferences.auto){
-   showSimple(true);go(6);launchQuick()
-  }else{
-   showSimple(first?false:isSimple());go(isSimple()?6:0)
+  const saved=file===docFile&&states[page];
+  const resume=saved&&!reselect&&!areaDrafts.has(page);
+  if(resume){
+   data=areaFilter(data,saved.areas);
+   data.image=await areaImage(data,saved.areas)
   }
-  if(!work.lines.length&&!work.ids.length)toast('未发现矢量几何，可在原图上量取距离。')
+  cancelQuick();stopReview();
+  if(file!==docFile){states={};areaDrafts.clear()}
+  docFile=file;$('app').classList.remove('project');document.title=file.name+' · CAD 重建工作台';
+  $('app').classList.remove('start');$('welcome').hidden=true;$('filename').textContent=file.name;$('filename').title=file.name;
+  $('page').innerHTML=Array.from({length:Math.min(5000,data.n)},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' / '+data.n+' 页</option>').join('');
+  $('page').value=page;$('page').hidden=data.n===1;
+  if(resume)enterPage(data,saved,saved.areas);
+  else startPicking(data)
  }catch(e){if(D)$('page').value=D.page;fail(e.message)}
  finally{lock('')}
 }
 $('page').onchange=e=>openPDF(docFile,+e.target.value);
+function pageState(areas){
+ return {areas,fitCircles:true,enabled:D.layers.map(()=>true),scale:1,eps:.1,repair:false,fill:true,text:false,region:null,min:0,edits:{},dims:[],dirty:false}
+}
+function enterPage(data,saved,areas){
+ findRoundPaths(data);
+ const first=!saved;
+ endPicking();
+ D=data;work=null;st=states[D.page]=saved||pageState(areas);
+ sel=-1;selG=-1;selM=-1;search='';measureMode='';cam={};mode(0);rebuild();
+ if(first&&D.owners.objects.size){st.repair=true;st.tangent=true;rebuild()}
+ if(first&&work.scaleCount>=3&&work.scaleCount>=work.pairs*.7&&Math.abs(work.suggestion-1)>.001){st.scale=work.suggestion;st.eps=Math.max(.1,.069*st.scale);st.fromDims=true;rebuild()}
+ showSimple(first?preferences.auto:isSimple());go(isSimple()?6:0);
+ if(first&&preferences.auto)launchQuick();
+ if(!work.lines.length&&!work.ids.length)toast('未发现矢量几何，可在原图上量取距离。')
+}
 // Offer a reversible fit for circular outlines from mixed strokes. The PDF
 // remains the source of truth until the user opts in.
-// Classify on the full original page once. A crop can cut off an arrow, but
+// Classify the imported selection once. An advanced crop can cut off an arrow, but
 // must not turn the surviving part of an extension line into a model edge.
 function classifyPaper(data){
  const marks=new Map(),{w,h,lines}=data;
@@ -1282,7 +1295,9 @@ function matchDims(){
 }
 
 function fit(){
- if(!D)return;let [x,y,u,v]=view===1&&isSimple()?[0,0,D.w,D.h]:step>=5&&activeSketch()?solutionBounds():st.region||[0,0,D.w,D.h];
+ if(!D)return;
+ const sheet=D.areaBox||[0,0,D.w,D.h];
+ let [x,y,u,v]=view===1&&isSimple()?sheet:step>=5&&activeSketch()?solutionBounds():st.region||sheet;
  if(!st.region&&!st.overlay&&view===0&&step!==3&&step!==4&&!(step>=5&&activeSketch())&&D.owners?.objects.size&&work.lines.length){
   x=D.w;y=D.h;u=v=0;
   function include(p){x=Math.min(x,p[0]);y=Math.min(y,p[1]);u=Math.max(u,p[0]);v=Math.max(v,p[1])}
@@ -1329,6 +1344,7 @@ function dimGraphic(d,i){
 }
 function textSVG(x,y,t,c,size,rot=0){return '<text transform="translate('+x+' '+y+') rotate('+rot+')" fill="'+c+'" font-size="'+size+'" text-anchor="middle" font-family="Segoe UI,Microsoft YaHei,sans-serif">'+esc(t)+'</text>'}
 function draw(){
+ if(picking){if(cam.s)transform();return}
  if(!D||!work||!cam.s)return;
  let g='',m=cam.s*cam.z,src='<image href="data:image/png;base64,'+D.image+'" width="'+D.w+'" height="'+D.h+'"/>',blue='#62e6d4',amber='#ffbf4e';
  if(view!==1&&step>=5&&activeSketch())g=solvedGraphic(m);
@@ -1375,8 +1391,8 @@ function go(i){
  setView(view);panel();fit();$('panel').scrollTop=0;if(i===4&&aiModels.length===1)refreshModels()
 }
 function resetPage(){
- if(!confirm('清除当前页的设置、编辑和标注，恢复原始图纸？'))return;
- stopReview();st=states[D.page]={fitCircles:true,enabled:D.layers.map(()=>true),scale:1,eps:.1,repair:false,fill:true,text:false,region:null,min:0,edits:{},dims:[],dirty:false};
+ if(!confirm('清除当前页的设置、编辑和标注，恢复导入时的保留区域？'))return;
+ stopReview();st=states[D.page]=pageState(st.areas);
  sel=-1;selG=-1;selM=-1;rebuild();go(0)
 }
 function refresh(refit=false){
@@ -1396,7 +1412,7 @@ function nav(){
  let tip=[D.paths+' 条原始路径',D.layers.length+' 个图层分组',work.links.length+' 处邻近端点',work.matches.filter(v=>v.pair).length+' 组双箭头匹配',reviewTip(),activeSketch()?st.solution.loops.length+' 个闭合轮廓':'libslvs · 二维草图',(activeSketch()?st.solution.dims.length:(st.noNative?0:work.dim.length+work.native.length))+' 个新建尺寸'];
  $('steps').innerHTML=stages.map(([s,n],j)=>'<button class="step '+(step===j?'sel':'')+'" aria-label="'+n+'" title="'+n+'" onclick="go('+j+')"><span class="sicon">'+ic(s)+'</span><span><strong>'+n+'</strong><small>'+tip[j]+'</small></span>'+ic(j<step?'check':'chevron-right','end')+'</button>').join('');
  $('play').innerHTML=ic('arrow-right')+'<span>'+(step===6?'回到开始':'下一步')+'</span>';
- $('layers').innerHTML='<div class="title"><h3>当前选区</h3>'+chip(st.region?'局部':'整页','b')+'</div>'+lab('矢量段',num(work.lines.length))+lab('圆',num(work.ids.length))+lab('文字',num(st.text?work.texts.length:0))+'<button class="btn fill" onclick="mode(2)">'+ic('crop')+'框选保留区域</button>'+(st.region?'<button class="link" style="margin-top:10px" onclick="update(\'region\',null)">清除选区</button>':'');
+ $('layers').innerHTML='<div class="title"><h3>当前选区</h3>'+chip(st.region?'局部':st.areas?.length?st.areas.length+' 个区域':'整页','b')+'</div>'+lab('矢量段',num(work.lines.length))+lab('圆',num(work.ids.length))+lab('文字',num(st.text?work.texts.length:0))+'<button class="btn fill" onclick="mode(2)">'+ic('crop')+'框选保留区域</button>'+(st.region?'<button class="link" style="margin-top:10px" onclick="update(\'region\',null)">清除选区</button>':'');
  $('status').textContent='第 '+(D.page+1)+' / '+D.n+' 页　·　比例倍率 '+fmt(step>=5&&activeSketch()?st.skScale:st.scale,6);
 }
 function head(t,s=''){return '<div class="panelHead"><h2>'+t+'</h2>'+(s?'<p>'+s+'</p>':'')+'</div>'}
@@ -1407,12 +1423,14 @@ function roundSwitch(){
  return D.fitted?toggle('fitCircles','将分段圆拟合为可编辑圆（'+D.fitted+'）')+'<div class="small">整页候选可能含图框符号。启用会替换对应路径，同心圆仍独立。</div>':''
 }
 function panel(){
+ if(picking)return areaBar();
  nav();
  if(isSimple()){renderQuick();return}
  let h='',end=next(),y=work;
  if(step===0){
   h=head('图纸概览','第 '+(D.page+1)+' 页 · 纸面 '+fmt(D.w,2)+' × '+fmt(D.h,2)+' mm')+
   '<div class="pad stack"><div class="stats">'+stat('矢量路径',num(D.paths))+stat('可读文字',num(D.texts.length))+'</div>'+
+  '<button class="btn fill" onclick="reselectAreas()">'+ic('crop')+'重新选择保留区域</button>'+
   '<button class="btn blue fill" onclick="go(5)">'+ic('sliders-horizontal')+'进入约束求解</button>'+
   (D.dropped||D.trimmed?'<div class="small">页面与裁剪区域 · 排除 '+D.dropped+' 段或圆 · 截短 '+D.trimmed+' 段</div>':'')+
   paperPanel()+ '<div class="box"><h3>模型比例</h3>'+lab('纸面 → 实际',input(fmt(st.scale,7),"update(\'scale\',this.valueAsNumber)",'比例倍率'))+
@@ -1695,10 +1713,12 @@ function picked(p,hit){
 }
 function cursor(e){let r=cnv.getBoundingClientRect();return world(e.clientX-r.left,e.clientY-r.top)}
 surf.onpointerdown=e=>{
+ if(picking)return areaDown(e);
  if(!D||e.button>1)return;surf.setPointerCapture(e.pointerId);
  drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,p:cursor(e),hit:e.target.dataset,pan:space||e.button===1||activeTool===1}
 };
 surf.onpointermove=e=>{
+ if(picking)return areaMove(e);
  if(!D||!cam.s)return;let p=cursor(e);
  if(step>=5&&view!==1&&activeSketch()&&!st.solution.output){
   const pts=st.solution.loops.flat();
@@ -1712,13 +1732,14 @@ surf.onpointermove=e=>{
  let a=points[0]||drag?.p;
  if(a&&activeTool>=2)$('guide').setAttribute('d','M'+a+(activeTool===2?'H'+p[0]+'V'+p[1]+'H'+a[0]+'Z':'L'+p))
 };
-surf.onpointerup=e=>{let z=drag;drag=null;if(!z||z.pan)return;if(z.moved&&activeTool<2)return;if(z.moved&&!points.length)points.push(z.p);picked(cursor(e),z.hit)};
-surf.onpointercancel=()=>drag=null;
-surf.addEventListener('wheel',e=>{if(!D)return;e.preventDefault();let r=cnv.getBoundingClientRect();zoom(Math.exp(-Math.max(-145,Math.min(145,e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
-surf.ondblclick=()=>{if(!activeTool)fit()};
+surf.onpointerup=e=>{if(picking)return areaMove(e,true);let z=drag;drag=null;if(!z||z.pan)return;if(z.moved&&activeTool<2)return;if(z.moved&&!points.length)points.push(z.p);picked(cursor(e),z.hit)};
+surf.onpointercancel=()=>{if(picking)cancelAreaStroke();else drag=null};
+surf.addEventListener('wheel',e=>{if(!D)return;e.preventDefault();if(picking&&drag)return;let r=cnv.getBoundingClientRect();zoom(Math.exp(-Math.max(-145,Math.min(145,e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+surf.ondblclick=()=>{if(!picking&&!activeTool)fit()};
 $('compare').onpointerdown=e=>e.currentTarget.setPointerCapture(e.pointerId);
 $('compare').onpointermove=e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;slider=Math.max(.025,Math.min(.975,(e.clientX-cnv.getBoundingClientRect().left)/W));transform()};
 window.onkeydown=e=>{
+ if(picking&&!busy&&!$('dialog').open&&!['INPUT','SELECT'].includes(e.target.tagName))return areaKey(e);
  if(e.key==='Enter'&&e.target.matches('.skRow input')){e.preventDefault();e.target.blur();return}
  if(!D||busy||$('dialog').open||['INPUT','SELECT'].includes(e.target.tagName)||e.ctrlKey||e.metaKey)return;
  if(e.key==='Escape'){mode(0);if($('app').classList.contains('wide'))wide()}

@@ -66,7 +66,7 @@ def analyze(raw,page):
    z['_limits']=[v*K for v in clip]
    paths.append(z)
   dropped=trimmed=0
-  layers=[];lines=[];circlePaths=[];linePaths=[];lineInk=[];circles=[];texts=[];arrows=[];flat=0
+  layers=[];lines=[];circlePaths=[];linePaths=[];lineInk=[];circles=[];texts=[];textBoxes=[];arrows=[];arrowPaths=[];flat=0
   def layer(n):
    if n not in layers:layers.append(n)
    return layers.index(n)
@@ -98,7 +98,8 @@ def analyze(raw,page):
     a,b,c=seq[0][0],seq[0][1],seq[1][1]
     a,b,c=min([(a,b,c),(b,c,a),(c,a,b)],key=lambda t:dist(t[0],t[1]))
     root=[(a[i]+b[i])/2 for i in (0,1)]
-    if left<=c[0]<=right and top<=c[1]<=bottom and .03<dist(a,b)<10 and 1.3<dist(root,c)/dist(a,b)<8:arrows.append([c,root])
+    if left<=c[0]<=right and top<=c[1]<=bottom and .03<dist(a,b)<10 and 1.3<dist(root,c)/dist(a,b)<8:
+     arrows.append([c,root]);arrowPaths.append(path_id)
    def add(a,b,bulge=0):
     nonlocal dropped,trimmed
     if right<=left or bottom<=top:
@@ -151,8 +152,11 @@ def analyze(raw,page):
     if not msg:continue
     x,y=xy(piece[0][2]);r=fitz.Rect(piece[0][3])
     for c in piece[1:]:r|=fitz.Rect(c[3])
-    if 0<=x<=width and 0<=y<=height:texts.append([x,y,msg[:1500],round(rec['size']*K,4),round(angle,3),*xy((r.tl+r.br)*.5)])
-  data.update(dropped=dropped,trimmed=trimmed,layers=layers,lines=lines,circlePaths=circlePaths,linePaths=linePaths,lineInk=lineInk,circles=circles,texts=texts,arrows=arrows,flat=flat,paths=len(paths))
+    if 0<=x<=width and 0<=y<=height:
+     texts.append([x,y,msg[:1500],round(rec['size']*K,4),round(angle,3),*xy((r.tl+r.br)*.5)])
+     a,b=xy(r.tl),xy(r.br)
+     textBoxes.append([min(a[0],b[0]),min(a[1],b[1]),max(a[0],b[0]),max(a[1],b[1])])
+  data.update(dropped=dropped,trimmed=trimmed,layers=layers,lines=lines,circlePaths=circlePaths,linePaths=linePaths,lineInk=lineInk,circles=circles,texts=texts,textBoxes=textBoxes,arrows=arrows,arrowPaths=arrowPaths,flat=flat,paths=len(paths))
   return data
 
 def number(z):

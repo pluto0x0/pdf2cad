@@ -29,7 +29,7 @@ function showSimple(on){
  if(on)$('panel').replaceChildren()
 }
 function switchMode(i){
- if(!D)return quickSettings();
+ if(!D||picking)return quickSettings();
  if(isSimple()){
   if(quickJob)toast('已停止自动处理，保留当前结果。');
   cancelQuick();showSimple(false);
@@ -41,10 +41,10 @@ function switchMode(i){
  }
 }
 function quickHelp(){
- modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将当前页原图、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
+ modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。拖动矩形或自由路径，可多次添加区域。仅保留完全在选区并集内的图元，请一并选中所需标注。也可直接保留整页。确认后工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将选定范围内的图像、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
 }
 function quickSettings(){
- modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>自动处理并显示预览</label><p>关闭后直接进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将当前页原图（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>以上设置对下次打开的新图纸或新页生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
+ modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>确认范围后自动处理并显示预览</label><p>关闭后确认范围即可进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将选定范围内的图像（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>以上设置在确认新选区或打开新页时生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
  const sync=()=>$('autoAI').disabled=!$('autoStart').checked;
  $('autoStart').onchange=sync;sync();
  $('prefSave').onclick=()=>{
@@ -53,12 +53,12 @@ function quickSettings(){
  }
 }
 function welcomeCaption(){
- $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?'自动审查已开启 · 当前页图像将发送至 '+aiDestination():'仅本机处理 · AI 审查已关闭'):'手动模式 · 打开文件后进入进阶面板';
+ $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?'自动审查已开启 · 确认后选定范围内的图像将发送至 '+aiDestination():'仅本机处理 · AI 审查已关闭'):'手动模式 · 确认范围后进入进阶面板';
  $('status').textContent=preferences.auto?'自动转换':'手动处理'
 }
 function initQuick(){
  showSimple(true);
- $('welcome').querySelector('.wcard').innerHTML='<div class="heroTitle"><h2>PDF 转 CAD</h2><p>上传矢量图纸，预览并下载可编辑的 DXF 或 DWG</p></div>'+
+ $('welcome').querySelector('.wcard').innerHTML='<div class="heroTitle"><h2>PDF 转 CAD</h2><p>上传矢量图纸，选择区域并下载可编辑的 DXF 或 DWG</p></div>'+
  '<div class="drop" onclick="upload()"><span class="fileIcon">'+ic('cloud-upload')+'</span><b>拖放 PDF 到这里</b><small>支持多页矢量 PDF，单个文件最大 60 MB</small><button class="btn blue" onclick="event.stopPropagation();upload()">'+ic('upload')+'选择 PDF</button></div>'+
  '<div class="startLinks"><button onclick="sample()">'+ic('play')+'试用示例</button><i></i><button onclick="upload()">'+ic('folder-open')+'打开参数工程</button></div><button class="caption" onclick="quickSettings()">'+ic('sparkles')+'<span id="autoCaption"></span>'+ic('chevron-right')+'</button>';
  welcomeCaption()
@@ -92,7 +92,7 @@ function renderQuick(){
  const inner='<div class="quickInfo" role="status"><span class="qIcon '+(job?'running':warn?'caution':'')+'">'+(job?'<i class="spinner"></i>':ic(warn?'triangle-alert':'check'))+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(sub)+'</p></div></div>';
  const act=job?(job.canSkip?'<button class="btn" onclick="skipQuick()">跳过 AI</button>':''):
  (valid?'<button class="btn qdwg" onclick="output(\'dwg\')" '+(!D.dwg?'disabled title="请先运行 Install-DWG.cmd"':'')+'>'+ic('download')+'下载 DWG</button><button class="btn blue" onclick="output(\'dxf\')">'+ic('download')+'下载 DXF</button>':'<button class="btn blue" onclick="upload()">选择其他 PDF</button>');
- $('quickBar').innerHTML=inner+'<div class="qActions">'+(!job&&pending?'<button class="link" onclick="switchMode(4)">查看审查</button>':'')+act+'</div>';
+ $('quickBar').innerHTML=inner+'<div class="qActions">'+(!job&&!D.project?'<button class="link" id="reselectAreas" onclick="reselectAreas()">'+ic('crop')+'重选区域</button>':'')+(!job&&pending?'<button class="link" onclick="switchMode(4)">查看审查</button>':'')+act+'</div>';
  if(!job&&valid)$('status').textContent='第 '+(D.page+1)+' / '+D.n+' 页 · '+(sol?fmt(st.skScale,6):fmt(st.scale,6))+' 倍 · 加工前请复核'
 }
 function cancelQuick(){

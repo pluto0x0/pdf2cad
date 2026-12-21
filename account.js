@@ -35,7 +35,7 @@ function updateAccount(data){
 }
 function accountMenu(){
  const active=accountState.active;
- let html='<div class="accountBox"><h3>AI 审查来源</h3><p>启用 AI 后，自动审查会把当前页图像（含隐藏图层）、局部图和候选信息发给所选服务。ChatGPT 审查使用你授权的套餐或点数。'+usageLink+'</p>';
+ let html='<div class="accountBox"><h3>AI 审查来源</h3><p>启用 AI 后，自动审查会把选定范围内的图像（含隐藏图层）、局部图和候选信息发给所选服务。ChatGPT 审查使用你授权的套餐或点数。'+usageLink+'</p>';
  for(const a of accountState.accounts){
   const id=esc(a.id);
   html+='<div class="accountRow"><strong>'+esc(a.label)+(a.id===active?' · 当前':'')+'</strong>'+

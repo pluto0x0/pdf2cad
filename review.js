@@ -40,7 +40,7 @@ function makeCanvas(w,h){
 }
 async function sourceImage(){
  const img=new Image();img.src='data:image/png;base64,'+D.image;await img.decode();
- const [x,y,u,v]=st.region||[0,0,D.w,D.h],sx=img.width/D.w,sy=img.height/D.h;
+ const [x,y,u,v]=st.region||D.areaBox||[0,0,D.w,D.h],sx=img.width/D.w,sy=img.height/D.h;
  // Clip the source before constructing any crops. No pixels beyond the selection.
  const a=Math.ceil(x*sx),b=Math.ceil(y*sy),w=Math.floor(u*sx)-a,h=Math.floor(v*sy)-b;
  if(w<2||h<2)throw Error('选区过小，请扩大范围。');
@@ -386,7 +386,7 @@ function reviewPanel(){
  const m=vModel();
  const scopes=[['features','视图、圆弧与阵列',m.features.length],['V','视图与分区',m.totals.V],['A','圆弧与圆角',m.totals.A],['P','孔阵列',m.totals.P],['survey','整图查漏与轮廓比对',1],['bindings','尺寸与图元关联',work.bindings.length],['all','尺寸与线组',rows.length+groups.length],['missing','仅缺失读数',n],['dims','全部箭头对',rows.length],['groups','仅线组',groups.length]];
  const count=scopes.find(([v])=>v===(st.aiScope||'bindings'))[2];
- let h=head(ic('sparkles')+'AI 审查',(st.region?'选区':'整页')+' · '+rows.length+' 组双箭头，'+n+' 组缺读数，'+groups.length+' 个线组');
+ let h=head(ic('sparkles')+'AI 审查',(st.region||D.areaBox?'选区':'整页')+' · '+rows.length+' 组双箭头，'+n+' 组缺读数，'+groups.length+' 个线组');
  h+='<div class="aiBody">'+vCards();
  if(D.paper.size)h+='<div class="small">审查画布显示原图。<button class="link" onclick="go(1)">查看筛选后的轮廓</button></div>';
  if(aiTask)h+='<div class="aiRunning" role="status">'+ic('sparkles')+esc(aiTask.progress)+'<button class="link" onclick="stopReview()">停止</button></div>';
@@ -395,7 +395,7 @@ function reviewPanel(){
   '<select aria-label="审查范围" onchange="st.aiScope=this.value;panel()">'+scopes.map(([v,t,c])=>'<option value="'+v+'" '+(v===(st.aiScope||'bindings')?'selected':'')+'>'+t+'（'+c+'）</option>').join('')+'</select>'+
   '<button class="btn fill blue" onclick="runReview()" '+(!count||modelRequest?'disabled':'')+'>'+ic('sparkles')+(a?'重新审查':'运行审查')+' · '+count+' 项</button></div>'+
   '<div class="small"><button class="link" onclick="accountMenu()">'+esc(aiDestination())+' ›</button> '+(planAccount()?usageLink:'')+'</div>'+
-  '<div class="small">运行时将'+(st.region?'选区':'整页')+'原图（含隐藏图层）、局部图和候选信息发至所选服务。采纳前不改图。</div>';
+  '<div class="small">运行时将'+(st.region||D.areaBox?'选区':'整页')+'原图（含隐藏图层）、局部图和候选信息发至所选服务。采纳前不改图。</div>';
   if(aiNetwork||st.reviewError)h+=note(esc(aiNetwork||st.reviewError),'warning')
  }
  if(!a){

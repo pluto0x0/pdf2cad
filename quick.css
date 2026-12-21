@@ -43,6 +43,30 @@
 .running{background:#eff5ff}.running .spinner{width:23px;height:23px;margin:0}
 .qActions .btn{height:43px;padding:0 19px;font-size:14px;border-radius:9px}
 .qActions .link{margin-right:8px;font-size:13px}
+.picking .controls{justify-content:center}
+#app.picking .tools,.picking #xyz,.picking #pos{display:none}
+#app.picking #surface:not(.pan){cursor:crosshair}
+.picking #views{padding:5px;gap:4px}
+.picking #views button{padding:0 14px;height:33px}
+.picking #views .active{background:#2766ed}
+.picking .areaIcon{background:#e8f0ff;color:#205bdd;border-radius:12px}
+.picking #areaBase{transition:opacity .1s}
+#areaOutlines polygon,#areaGuide{fill:#347aff0d;stroke:#1964f6;stroke-width:2}
+#areaGuide{fill:#2577f832;fill-rule:evenodd;stroke-dasharray:6 4}
+@media(max-width:750px){
+ #app.picking #views button{padding:0 8px;height:29px}
+ .picking #quickBar{grid-template-columns:minmax(0,1fr)}
+ .simple #quickBar .qActions{flex-wrap:wrap}
+ .simple #quickBar .qActions .btn{padding:0 10px}
+}
+@media(max-width:500px){
+ #app.picking #views{gap:1px}
+ #app.picking #views button{padding:0 5px}
+ .simple #quickBar #reselectAreas{margin:0}
+ #app.picking #aiAccount{display:none}
+ #app.picking footer #status{max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+ #app.picking footer #updateBadge{margin-left:auto}
+}
 .cadVersion{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#34445d}
 .cadVersion select{font:inherit;color:#164baf;background:white;border:1px solid #c4d4eb;border-radius:6px;padding:5px 6px;min-width:0}
 .qsettings .cadVersion{margin:15px 0 6px}

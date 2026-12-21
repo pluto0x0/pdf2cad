@@ -551,7 +551,7 @@ function vPage(offset){
 }
 function vManifest(){
  const m=vModel(),hidden=new Set([...work.bins.values()].filter(g=>st.hidden?.[g.key]).flatMap(g=>g.edges.map(e=>e.id)));
- return {format:'cadflow.objects/1',page:D.page+1,region:st.region,scale:st.scale,units:'paper mm',origin:'top left',items:m.items,features:m.features,
+ return {format:'cadflow.objects/1',page:D.page+1,region:st.region,areas:st.areas,scale:st.scale,units:'paper mm',origin:'top left',items:m.items,features:m.features,
   geometry:work.exportShapes.map(([,closed,v],i)=>({uid:m.profiles[i].uid,closed,vertices:v})),
   holes:m.circles.map(c=>({uid:c.uid,circle:point(c.circle),id:'C'+(c.circle+1)})),
   annotationGroups:[...work.bins.values()].map(g=>({key:g.key,strokes:g.edges.map(e=>e.id),hidden:!!st.hidden?.[g.key]})),

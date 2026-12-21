@@ -69,7 +69,7 @@ async function loadSketch(file){
   const obj=JSON.parse(await file.text());
   if(obj.format!=='cadflow.slvs/1'||!obj.model||!obj.values||!(obj.scale>0&&obj.scale<=10000))throw Error('请选择 CADFlow 参数工程。');
   const solved=await askSolver({model:obj.model,values:obj.values});
-  cancelQuick();stopReview();showSimple(preferences.auto);const scale=+obj.scale;
+  cancelQuick();stopReview();endPicking();areaDrafts.clear();showSimple(preferences.auto);const scale=+obj.scale;
   const vs=solved.output?[[0,0],[Math.max(1,...solved.output.shapes.flatMap(s=>s[2].map(p=>p[0])),...solved.output.circles.map(c=>c[1]+c[3]/2)),solved.output.height]]:solved.loops.flat(),w=Math.max(...vs.map(p=>p[0]))/scale,h=Math.max(...vs.map(p=>p[1]))/scale;
   D={project:true,page:0,n:1,w,h,image:'',layers:[],paths:0,arrows:[],lines:[],circles:[],texts:[],paper:new Map(),dwg:solved.dwg};
   docFile=file;st={scale,edits:{},dims:[],eps:.1,min:0,enabled:[],solution:solved,skScale:scale,past:[]};

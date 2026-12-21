@@ -16,7 +16,7 @@
 
 1. 在 Windows x64 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，克隆本仓库或解压源码。
 2. 双击 `Start-CADFlow.cmd`。首次启动会联网安装 Python 3.12 和依赖。保持窗口打开，访问 [本机工作台](http://127.0.0.1:8732/)。
-3. 点击「试用示例」或拖入 PDF，按页预览并下载 DXF。需要 DWG 时先运行 `Install-DWG.cmd`，它会下载并校验 ACadSharp 及其依赖，在本地构建写入器。从旧源码更新后请重新运行此脚本。
+3. 点击「试用示例」或拖入 PDF，在默认流程中选择「保留整页并转换」，或用矩形、自由路径多次圈选后点击「确认选区并转换」。只保留完整落在选区并集内的图元。预览后即可下载 DXF。需要 DWG 时先运行 `Install-DWG.cmd`，它会下载并校验 ACadSharp 及其依赖，在本地构建写入器。从旧源码更新后请重新运行此脚本。
 4. 在进阶面板调整区域、比例、几何、尺寸关联和导出版本。要继续编辑约束，请另存参数工程 JSON。DXF 中的原生 DIMENSION 对象只表示标注，求解关系保存在工程中。
 
 ## AutoCAD 文件版本
@@ -27,7 +27,7 @@ DXF 和 DWG 默认输出 AutoCAD 2007（AC1021）。在首页「进阶设置」�
 
 点击工作台右上角的 **Continue with ChatGPT**，在 OpenAI 页面登录并选择工作区，确认允许 CADFlow 使用套餐。支持范围以账户资格及工作区策略为准。无需提供 API Key。首次授权会为该账户和工作区[动态注册客户端](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)，请让每位用户在自己的电脑上分别登录。
 
-- 登录成功后再打开 PDF，默认自动运行审查。可以从「进阶设置」关闭自动审查，从「审查账户」切换账户、切回仅本机处理或退出。错误或额度不足时，保留本地结果，不自动切换计费方式。[管理 ChatGPT 用量](https://chatgpt.com/settings/usage)
+- 登录成功后打开 PDF，默认在确认保留范围后自动运行审查。可以从「进阶设置」关闭自动审查，从「审查账户」切换账户、切回仅本机处理或退出。错误或额度不足时，保留本地结果，不自动切换计费方式。[管理 ChatGPT 用量](https://chatgpt.com/settings/usage)
 - 后端通过 `http://127.0.0.1:8732/auth/callback` 接收 OAuth 回调。Windows DPAPI 加密的账户记录保存在 `%LOCALAPPDATA%\CADFlow\accounts.dpapi`。退出时尝试撤销会话并清除本机令牌，保留注册映射用于重新登录。不要分发此文件。
 - 也可将 `config.example.json` 复制为 `config.local.json`，配置本机 OpenAI 兼容接口的密钥，选择「本机 API」。两种审查来源互相独立。
 - 在 Windows 上运行 `.\.venv\Scripts\python.exe -B -m unittest test_siwc` 可离线验证授权流程。登录按钮使用 [OpenAI 提供的品牌图标](https://developers.openai.com/assets/siwc/sign-in-buttons/chatgpt-logo-white.svg)。

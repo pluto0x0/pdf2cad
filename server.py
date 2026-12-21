@@ -87,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
   if route=='/favicon.ico':return self.reply(b'',204)
   if route=='/chatgpt-logo-white.svg':return self.reply((ROOT/'chatgpt-logo-white.svg').read_bytes(),200,'image/svg+xml')
   if route=='/sample.pdf':return self.reply((ROOT/'sample.pdf').read_bytes(),200,'application/pdf')
-  if route not in ['/','/app.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/quick.css']:return self.msg('Not found',404)
+  if route not in ['/','/app.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/selection.js','/quick.css']:return self.msg('Not found',404)
   name={'/':'index.html'}.get(route,route[1:])
   self.reply((ROOT/name).read_bytes(),200,'text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
  def do_POST(self):

@@ -115,6 +115,7 @@ def check_segmented(pdf,folder):
 if __name__=='__main__':
     if not __debug__:raise SystemExit('Run without -O')
     subprocess.run(['node','test_vision.js'],cwd=ROOT,check=True)
+    subprocess.run(['node','test_selection.js'],cwd=ROOT,check=True)
     subprocess.run(['node','test_quick.js'],cwd=ROOT,check=True)
     subprocess.run(['node','test_account.js'],cwd=ROOT,check=True)
     with tempfile.TemporaryDirectory() as tmp:

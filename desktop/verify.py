@@ -38,7 +38,7 @@ def verify():
                 assert not item.lower().endswith(('config.local.json','.dpapi','.key','.pem','.pfx','.dwg','.dxf'))
                 if item.lower().endswith('.pdf'):
                     assert item == prefix+'sample.pdf'
-            for file in ['VERSION','updates.py','updates.js','engine.py']:
+            for file in ['VERSION','updates.py','updates.js','selection.js','engine.py']:
                 assert z.read(prefix+file) == (ROOT / file).read_bytes()
             if name == PORTABLE:
                 assert z.read(SOURCE) == (DIST / SOURCE).read_bytes()
