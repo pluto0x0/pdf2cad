@@ -26,7 +26,7 @@ siwc.py graphsolve.py sketch.py updates.js updates.py VERSION""".split()
 DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.example.json']
 TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
          'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
-         'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
+         'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_account.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
 SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','host.py','build.py','verify.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 PY = Path(sys.base_prefix)

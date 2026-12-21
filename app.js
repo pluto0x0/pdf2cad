@@ -1372,7 +1372,7 @@ function go(i){
  if(!D)return;
  if(D.project&&i<5)return toast('工程文件只包含参数化草图');
  step=i;search='';mode(0);view=D.project||i>=5&&activeSketch()?0:(!i&&!D.paper.size)||(!D.lines.length&&!D.circles.length)?1:0;
- setView(view);panel();fit();$('panel').scrollTop=0;if(i===4&&aiModels.length===1&&!aiChecking)refreshModels()
+ setView(view);panel();fit();$('panel').scrollTop=0;if(i===4&&aiModels.length===1)refreshModels()
 }
 function resetPage(){
  if(!confirm('清除当前页的设置、编辑和标注，恢复原始图纸？'))return;

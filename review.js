@@ -1,6 +1,6 @@
 'use strict';
 // The review holds decisions on immutable source references, never CAD commands.
-let aiModel='gpt-6.2-sol',aiModels=[aiModel],aiTask=null,aiChecking=false,aiNetwork='';
+let aiModel='gpt-6.2-sol',aiModels=[aiModel],aiTask=null,modelRequest=null,aiNetwork='';
 const aiKey=pair=>pair.map(v=>v.join('/')).sort().join('|');
 function reviewStamp(){
  return JSON.stringify([st.arcDecisions,st.arrayDecisions,D.page,st.region,st.scale,st.enabled,st.fitCircles,st.min,st.fill,st.keepOutside,st.keepMarks,st.keepBorder,st.hidden,st.manual,st.aiLabels,st.associations,st.edits,st.eps,st.repair,st.tangent,st.measuredOnly,st.recover,st.omitDim,st.dims,st.weldLayer])
@@ -163,14 +163,26 @@ function requestData(src,rows,model){
  const meta=rows.map(r=>({id:r.id,kind:r.kind,reading:r.old,arrows:r.pair.map(pct),witnessEndsPercent:r.witnesses.map(pct),geometry:features(r),points:Object.fromEntries(Object.entries(r.points).map(([id,p])=>[id,pct(p)])),selected:r.selected,candidates:r.candidates}));
  return {model,rows:meta,images}
 }
+function cancelModelRequest(){
+ const request=modelRequest;
+ modelRequest=null;
+ request?.abort()
+}
 async function refreshModels(){
- if(aiChecking)return;aiChecking=true;aiNetwork='';if(step===4)panel();
+ if(modelRequest)return;
+ const request=modelRequest=new AbortController();
+ aiNetwork='';if(step===4)panel();
  try{
-  let res=await fetch('/models',{headers:accountHeaders()}),data=await res.json();
-  if(!res.ok)throw Error(data.error);
+  const res=await fetch('/models',{headers:accountHeaders(),signal:request.signal}),data=await res.json();
+  // A switch can happen even after fetch resolves, while JSON is being read.
+  if(modelRequest!==request)return;
+  if(!res.ok||!data.models?.length)throw Error(data.error||'没有可用的审查模型');
   modelNames=data.names||{};aiModels=data.models;if(!aiModels.includes(aiModel))aiModel=aiModels[0]
- }catch(e){aiNetwork=e.message}
- finally{aiChecking=false;if(step===4)panel()}
+ }catch(e){
+  if(modelRequest===request)aiNetwork=e.message
+ }finally{
+  if(modelRequest===request){modelRequest=null;if(step===4)panel()}
+ }
 }
 function stopReview(){
  if(!aiTask)return;
@@ -379,9 +391,9 @@ function reviewPanel(){
  if(D.paper.size)h+='<div class="small">审查画布显示原图。<button class="link" onclick="go(1)">查看筛选后的轮廓</button></div>';
  if(aiTask)h+='<div class="aiRunning" role="status">'+ic('sparkles')+esc(aiTask.progress)+'<button class="link" onclick="stopReview()">停止</button></div>';
  else{
-  h+='<div class="aiControls"><div class="row"><select aria-label="审查模型" onchange="aiModel=this.value">'+aiModels.map(v=>'<option value="'+esc(v)+'" '+(v===aiModel?'selected':'')+'>'+esc(modelNames[v]||v)+'</option>').join('')+'</select><button class="link" onclick="refreshModels()" '+(aiChecking?'disabled':'')+'>'+(aiChecking?'查询中':'刷新模型')+'</button></div>'+
+  h+='<div class="aiControls"><div class="row"><select aria-label="审查模型" onchange="aiModel=this.value">'+aiModels.map(v=>'<option value="'+esc(v)+'" '+(v===aiModel?'selected':'')+'>'+esc(modelNames[v]||v)+'</option>').join('')+'</select><button class="link" onclick="refreshModels()" '+(modelRequest?'disabled':'')+'>'+(modelRequest?'查询中':'刷新模型')+'</button></div>'+
   '<select aria-label="审查范围" onchange="st.aiScope=this.value;panel()">'+scopes.map(([v,t,c])=>'<option value="'+v+'" '+(v===(st.aiScope||'bindings')?'selected':'')+'>'+t+'（'+c+'）</option>').join('')+'</select>'+
-  '<button class="btn fill blue" onclick="runReview()" '+(!count||aiChecking?'disabled':'')+'>'+ic('sparkles')+(a?'重新审查':'运行审查')+' · '+count+' 项</button></div>'+
+  '<button class="btn fill blue" onclick="runReview()" '+(!count||modelRequest?'disabled':'')+'>'+ic('sparkles')+(a?'重新审查':'运行审查')+' · '+count+' 项</button></div>'+
   '<div class="small"><button class="link" onclick="accountMenu()">'+esc(aiDestination())+' ›</button> '+(planAccount()?usageLink:'')+'</div>'+
   '<div class="small">运行时将'+(st.region?'选区':'整页')+'原图（含隐藏图层）、局部图和候选信息发至所选服务。采纳前不改图。</div>';
   if(aiNetwork||st.reviewError)h+=note(esc(aiNetwork||st.reviewError),'warning')

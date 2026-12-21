@@ -57,6 +57,16 @@ vm.runInContext(fs.readFileSync('vision.js','utf8')+'\nvModel=()=>({features:[]}
  release({ok:true,json:async()=>({models:['test']})});await task;
  assert.match(st.quick.message,/已跳过/);
  assert.equal(st.solution.report[0].key,'1');
+ // Account change during local solving must not send the drawing to another provider.
+ let finishSolver;
+ fake.askSolver=()=>new Promise(resolve=>{finishSolver=resolve});
+ fake.fetch=()=>{throw Error('unexpected network request')};
+ const solving=launchQuick();
+ vm.runInContext('quickJob.accountChanged=true',fake);
+ finishSolver({report:[{key:'local',status:'drive'}]});
+ await solving;
+ assert.equal(st.solution.report[0].key,'local');
+ assert.match(st.quick.message,/账户已切换/);
  console.log('Quick mode OK: accept, invalid candidate, rollback, offline and cancel');
 })().catch(e=>{console.error(e);process.exitCode=1});
 

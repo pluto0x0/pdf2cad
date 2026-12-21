@@ -16,8 +16,11 @@ async function accountRequest(action,key){
 }
 function updateAccount(data){
  if(accountState.session!==data.session){
+  cancelModelRequest();
   if(quickJob?.canSkip)skipQuick();
+  else if(quickJob)quickJob.accountChanged=true;
   if(aiTask)stopReview();
+  for(const page of Object.values(states))page.reviewError='';
   aiModels=['gpt-6.2-sol'];aiModel=aiModels[0];aiNetwork='';modelNames={}
  }
  accountState=data;
@@ -28,6 +31,7 @@ function updateAccount(data){
  button.title=planAccount()?.label||'AI 审查账户';
  if(!D)welcomeCaption();
  else if(step===4)refreshModels()
+ else if(step===6)panel()
 }
 function accountMenu(){
  const active=accountState.active;
@@ -92,7 +96,9 @@ async function initAccount(){
  const result=new URLSearchParams(location.search).get('siwc');
  if(result)history.replaceState({},'','/');
  try{
-  updateAccount(await accountRequest('status'));
+  const session=accountState.session,data=await accountRequest('status');
+  if(session!==accountState.session)return;
+  updateAccount(data);
   showLoginResult(result)
  }catch(e){toast('审查账户不可用，保留本机处理。')}
 }
@@ -105,8 +111,9 @@ function showLoginResult(result){
 }
 window.addEventListener('focus',async()=>{
  if(quickJob||aiTask)return;
+ const session=accountState.session;
  try{
   const data=await accountRequest('status');
-  if(data.session!==accountState.session)updateAccount(data)
+  if(accountState.session===session&&data.session!==session)updateAccount(data)
  }catch{}
 });

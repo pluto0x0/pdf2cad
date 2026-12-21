@@ -211,10 +211,11 @@ async function launchQuick(withAI=preferences.ai&&aiEnabled()){
     installGraph(base);fit()
    }catch(e){if(!valid())return;st.quick.error='约束未通过，保留分层结果';st.quick.reason=e.message}
   }else st.quick.error='缺少可驱动的尺寸';
+  if(withAI&&job.accountChanged){st.quick.message='审查账户已切换，保留本地结果';return}
   if(!withAI){st.quick.message=preferences.ai&&aiEnabled()?'按当前编辑重算':'AI 已关闭';return}
   const {rows,groups}=candidates(),features=vModel().features;
   if(!features.length&&!rows.length&&!groups.length&&!work.bindings.length){st.quick.message='没有 AI 候选';return}
-  job.canSkip=true;
+  job.canSkip=true;st.reviewError='';
   quickStatus(job,'正在连接审查服务','已生成本地预览，可跳过 AI 审查');
   const res=await fetch('/models',{headers:accountHeaders(),signal:job.controller.signal}),models=await res.json();
   if(!valid())return;
@@ -295,7 +296,7 @@ async function launchQuick(withAI=preferences.ai&&aiEnabled()){
   if(!valid())return;
   job.controller.abort();
   st.quick.message='AI 未完成，已保留本地结果';st.quick.warning=true;
-  st.reviewError=e.message;st.quick.reason=e.message
+  st.reviewError=e.message
  }finally{
   if(valid()){
    quickJob=null;panel();draw()
@@ -314,7 +315,7 @@ function versionPanel(){
  return '<div class="versions"><div class="title"><b>下载不同版本</b>'+(!D.project?'<button class="link" onclick="quickSettings()">进阶设置</button>':'')+'</div>'+cadVersionSelector()+
  versions.filter(v=>v[2]).map(([key,title])=>'<div class="vrow"><span>'+title+'</span>'+['dxf','dwg'].filter(k=>k==='dxf'||D.dwg).map(k=>'<button class="link" aria-label="'+title+' '+k.toUpperCase()+'" onclick="versionDownload(\''+key+'\',\''+k+'\')">'+k.toUpperCase()+'</button>').join('')+'</div>').join('')+
  (ready?'<button class="link" onclick="output(\'json\')">'+ic('file-down')+'参数工程 JSON</button>':'')+
- (st.quick?.reason?note(esc(st.quick.reason),'warning'):'')+
+ (st.reviewError||st.quick?.reason?note(esc(st.reviewError||st.quick.reason),'warning'):'')+
  '<div class="small">以上选项共用所选文件格式。自定义字高、标注和多段线后，可用顶部「导出文件」下载当前设置。</div></div>'
 }
 async function versionDownload(key,kind){
