@@ -20,24 +20,37 @@ sealed class Workspace : Form {
     readonly Label loading = new Label();
     Process backend;
     string origin;
-    bool closing;
+    bool closing, closeAfterDownload;
+    int saving;
+    readonly Updater updater = Updater.FromLauncher();
+    CancellationTokenSource downloading;
+    bool installed;
+    bool ready;
+    readonly System.Web.Script.Serialization.JavaScriptSerializer json = new System.Web.Script.Serialization.JavaScriptSerializer();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int RegisterWindowMessage(string name);
     [DllImport("user32.dll")]
     static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
     static readonly int ActivateMessage = RegisterWindowMessage("CADFlow.ShowWorkspace.1");
     [STAThread] static void Main() {
+        Workspace window;
         bool first;
         using (var mutex = new Mutex(true, @"Local\CADFlow.WebView2.1", out first)) {
             if (!first) {
                 PostMessage(new IntPtr(0xffff), ActivateMessage, IntPtr.Zero, IntPtr.Zero);
+                if (UpdateLaunch.EventName != null) Environment.ExitCode = UpdateLaunch.Unknown;
                 return;
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Workspace());
-            GC.KeepAlive(mutex);
+            window = new Workspace();
+            Application.Run(window);
+            mutex.ReleaseMutex();
         }
+        if (window.installed) {
+            var error = window.updater.Restart();
+            if (error != null) MessageBox.Show(error, "CADFlow 更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        } else if (window.updater != null) window.updater.Dispose();
     }
     protected override void WndProc(ref Message message) {
         if (message.Msg == ActivateMessage) {
@@ -47,6 +60,7 @@ sealed class Workspace : Form {
         base.WndProc(ref message);
     }
     Workspace() {
+        UpdateLaunch.ClearEnvironment();
         Text = "CADFlow  ·  PDF 转 CAD";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
@@ -134,6 +148,13 @@ sealed class Workspace : Form {
                 if (e.Source != origin + "/") return;
                 string url;
                 try { url = e.TryGetWebMessageAsString(); } catch { return; }
+                if (url == "cadflow:ready") {
+                    if (!ready) { ready = true; UpdateLaunch.Ready(); }
+                    if (updater != null && downloading == null && updater.Prepared)
+                        UpdateStatus("ready", updater.VersionName);
+                    return;
+                }
+                if (updater != null && url.StartsWith("update:")) { UpdateCommand(url); return; }
                 if (System.Text.RegularExpressions.Regex.IsMatch(url,
                     "^" + System.Text.RegularExpressions.Regex.Escape(origin) + @"/auth/start\?ticket=[A-Za-z0-9_-]{32}$"))
                     OpenExternal(url);
@@ -144,9 +165,11 @@ sealed class Workspace : Form {
             };
             web.NavigationCompleted += (s,e) => {
                 if (e.IsSuccess) { loading.Hide(); view.Focus(); }
+                else if (!ready && UpdateLaunch.EventName != null) BeginInvoke((Action)Close);
                 else if (web.Source != origin + "/") loading.Text = "无法打开工作台，请重启 CADFlow。";
             };
-            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.cadflowDesktop=true;");
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.cadflowDesktop=true;" +
+                (updater == null ? "" : "window.cadflowUpdater=true;"));
             web.Navigate(origin + "/");
         } catch (WebView2RuntimeNotFoundException) {
             if (closing) return;
@@ -156,9 +179,71 @@ sealed class Workspace : Form {
             Close();
         } catch(Exception ex) {
             if (closing) return;
-            MessageBox.Show(this,ex.Message,"CADFlow 启动失败",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            if (UpdateLaunch.EventName == null)
+                MessageBox.Show(this,ex.Message,"CADFlow 启动失败",MessageBoxButtons.OK,MessageBoxIcon.Error);
             Close();
         }
+    }
+    void UpdateStatus(string phase, string version, int percent = 0, string error = "") {
+        if (!closing && !installed && !closeAfterDownload && view.CoreWebView2.Source == origin + "/")
+            view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { type="update", phase, version, percent, error }));
+    }
+    async void UpdateCommand(string message) {
+        if (closing || installed || closeAfterDownload) return;
+        if (message == "update:cancel") {
+            if (downloading != null) downloading.Cancel();
+            else { updater.Dispose(); UpdateStatus("idle", ""); }
+            return;
+        }
+        if (downloading != null) return;
+        var match = System.Text.RegularExpressions.Regex.Match(message,
+            @"\Aupdate:(download|install):([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})\z");
+        if (!match.Success) return;
+        var version = match.Groups[2].Value;
+        try {
+            if (match.Groups[1].Value == "install") {
+                if (!updater.Prepared || updater.VersionName != version)
+                    throw new InvalidDataException("更新尚未准备好，请重新下载。");
+                if (saving > 0) {
+                    UpdateStatus("ready", version, 100, "正在保存文件，请完成后再重启。");
+                    return;
+                }
+                updater.Install();
+                installed = true;
+                BeginInvoke((Action)Close);
+                return;
+            }
+            updater.Dispose();
+            var cancel = downloading = new CancellationTokenSource();
+            var progress = new Progress<int>(n => {
+                if (downloading == cancel) UpdateStatus("downloading", version, n);
+            });
+            await Task.Run(() => updater.Download(version, cancel.Token, ((IProgress<int>)progress).Report));
+            cancel.Token.ThrowIfCancellationRequested();
+            UpdateStatus("ready", version, 100);
+        } catch (Exception ex) {
+            updater.Dispose();
+            if (downloading != null && downloading.IsCancellationRequested) UpdateStatus("idle", "");
+            else {
+                string error = ex is InvalidDataException ? ex.Message :
+                    ex is System.Net.WebException ? "无法从 GitHub 下载更新，请检查网络连接后重试。" :
+                    ex is IOException || ex is UnauthorizedAccessException ?
+                    "无法写入更新，请确认原 EXE 仍在、文件夹可写且磁盘空间充足。" :
+                    "更新未完成，请稍后重试。";
+                UpdateStatus("error", version, 0, error);
+            }
+        } finally {
+            if (downloading != null) { downloading.Dispose(); downloading = null; }
+            if (closeAfterDownload) Close();
+        }
+    }
+    protected override void OnFormClosing(FormClosingEventArgs e) {
+        if (downloading != null && e.CloseReason == CloseReason.UserClosing) {
+            e.Cancel = true;
+            closeAfterDownload = true;
+            downloading.Cancel();
+        }
+        base.OnFormClosing(e);
     }
     void SaveFile(object sender, CoreWebView2DownloadStartingEventArgs e) {
         var operation = e.DownloadOperation;
@@ -179,7 +264,12 @@ sealed class Workspace : Form {
                     dialog.RestoreDirectory = true;
                     if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
                     e.ResultFilePath = dialog.FileName;
+                    saving++;
+                    bool finished = false;
                     operation.StateChanged += (s,a) => {
+                        if (finished || operation.State == CoreWebView2DownloadState.InProgress) return;
+                        finished = true;
+                        saving--;
                         if (closing) return;
                         if (operation.State == CoreWebView2DownloadState.Completed)
                             view.CoreWebView2.ExecuteScriptAsync("toast('文件已保存')");

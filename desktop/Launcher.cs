@@ -30,9 +30,12 @@ static class Launcher {
         }
     }
     static void Run() {
-        Process.Start(new ProcessStartInfo(Program) { UseShellExecute=false, WorkingDirectory=Folder });
+        var info = new ProcessStartInfo(Program) { UseShellExecute=false, WorkingDirectory=Folder };
+        Environment.ExitCode = UpdateLaunch.StartWorkspace(info, Application.ExecutablePath);
     }
     static void Error(Exception ex) {
+        Environment.ExitCode = UpdateLaunch.Failed;
+        if (UpdateLaunch.EventName != null) return;
         MessageBox.Show("无法启动 CADFlow。\n" + ex.Message,"CADFlow",MessageBoxButtons.OK,MessageBoxIcon.Error);
     }
     [STAThread] static void Main() {

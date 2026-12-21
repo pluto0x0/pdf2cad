@@ -91,4 +91,8 @@ header .file{min-width:0}header #filename{min-width:0}header .brand{flex:none}
 .releaseBox a{text-decoration:none}
 .releaseBox a.link:hover{text-decoration:underline}
 .releaseBox .option{margin:0}
+.releaseActions span{font-size:13px;color:#466183}
+.releaseProgress{display:flex;align-items:center;gap:12px;color:#1554ca;font-variant-numeric:tabular-nums}
+.releaseProgress progress{flex:1;min-width:0;accent-color:#2159dc}
+.releaseBox .releaseError{color:#a33122}
 @media(max-width:580px){footer .extra,footer #pos{display:none}}

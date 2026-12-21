@@ -77,5 +77,5 @@ jobs:
           sha256sum --strict -c SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
             --title "CADFlow $GITHUB_REF_NAME" --generate-notes \
-            --notes "Windows x64 用户可下载 CADFlow.exe，或完整解压 CADFlow-Windows-x64.zip 后运行 CADFlow.Windows.exe。更新前请先保存工程并退出旧版。需要 .NET Framework 4.8 和 WebView2。文件校验值见 SHA256SUMS.txt。" \
+            --notes "Windows x64 用户可下载 CADFlow.exe，或完整解压 CADFlow-Windows-x64.zip 后运行 CADFlow.Windows.exe。已支持应用内更新的单文件版可点击右下角版本号下载更新，保存工程后点击重启并更新。早期版本请先保存工程并退出，再手动换用新版 EXE。需要 .NET Framework 4.8 和 WebView2。文件校验值见 SHA256SUMS.txt。" \
             CADFlow.exe CADFlow-Windows-x64.zip CADFlow-source.zip SHA256SUMS.txt

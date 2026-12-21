@@ -27,7 +27,7 @@ DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.exa
 TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
          'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
          'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_account.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
-SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','host.py','build.py','verify.py','桌面版说明.md']
+SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','UpdateLaunch.cs','Updater.cs','TestUpdater.cs','host.py','build.py','verify.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 PY = Path(sys.base_prefix)
 SITE = Path(sys.prefix) / 'Lib/site-packages'
@@ -48,7 +48,7 @@ def tree(src, dest, skip=()):
 def compile_cs(name, dest, *args):
     subprocess.run([str(CSC), '/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
         '/win32manifest:'+str(HERE/'app.manifest'), '/win32icon:'+str(BUILD/'app.ico'), '/out:'+str(dest),
-        '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',str(BUILD/'AssemblyInfo.cs'),*args, str(HERE/name)],check=True)
+        '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',str(BUILD/'AssemblyInfo.cs'),str(HERE/'UpdateLaunch.cs'),*args, str(HERE/name)],check=True)
 
 
 def webview(folder):
@@ -65,7 +65,8 @@ def webview(folder):
         (folder/'WebView2Loader.dll').write_bytes(z.read('runtimes/win-x64/native/WebView2Loader.dll'))
         for name in ('NOTICE.txt','LICENSE.txt'):
             (folder/('WebView2-'+name)).write_bytes(z.read(name))
-    compile_cs('CADFlow.cs', folder/'CADFlow.Windows.exe', *['/r:'+str(folder/d) for d in dlls])
+    compile_cs('CADFlow.cs', folder/'CADFlow.Windows.exe', '/r:System.Web.Extensions.dll',
+               str(HERE/'Updater.cs'), *['/r:'+str(folder/d) for d in dlls])
 
 
 def runtime(dest):
