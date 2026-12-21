@@ -221,3 +221,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# CADFlow host settings, user drawings, optional binaries and outputs
+config.local.json
+.venv/
+tools/libredwg/
+*.pdf
+*.PDF
+!/sample.pdf
+*.dwg
+*.dxf
+*.bak
+*.dpapi
+*.token
+*.pem
+*.key
+.env.*
+*.zip

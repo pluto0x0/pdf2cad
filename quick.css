@@ -1,0 +1,70 @@
+/* Compact preview shares the existing CAD canvas and its camera. */
+#app.simple:not(.wide):not(.start){grid-template-columns:minmax(0,1fr);grid-template-rows:62px minmax(0,1fr) auto 30px}
+#app.simple:not(.start) main{grid-column:1/-1;grid-row:2}
+#app.simple :is(aside,#panel,#crop,#pointer,#hand,.tools .sep,#export),#app.start #up,
+#app:not(.simple) #quickBar,#app.start #quickBar,#app.wide #quickBar{display:none}
+#app.simple.wide:not(.start) main{grid-column:2}
+#app.simple #surface{cursor:grab}
+#app.simple #surface:active{cursor:grabbing}
+#app.simple h1 small{display:none}
+#app.simple header{padding:0 clamp(14px,2.4vw,42px);gap:14px}
+#app.simple #advanced{color:#3158a3;border-color:#cbd9f1;background:#f6f9ff}
+#app.simple #advanced:hover{background:#eaf2ff}
+#app.start #grid{opacity:.6}
+#app.start #canvas{background:#0e1b2e}
+#app.start #welcome{background:radial-gradient(ellipse at 50% 45%,#204a844d 0%,transparent 70%)}
+#app.start #blueprint{opacity:.52;color:#6dadfa;mask-image:linear-gradient(90deg,#000 3%,#0008 20%,transparent 37%,transparent 63%,#0008 80%,#000 98%)}
+#app.start .wcard{width:min(506px,96%);margin:auto}
+#app.start .wcard h2{font-size:clamp(33px,4.2vw,52px);font-weight:660;letter-spacing:-1px;line-height:1.26;margin-bottom:12px}
+#app.start .wcard p{color:#c3d3ea;font-size:15px}
+#app.start .drop{padding:33px 24px 34px;gap:8px;background:linear-gradient(130deg,#1a3252f7,#142945f7);border:1.5px dashed #7eacf2;border-radius:18px;margin:32px auto 21px}
+#app.start .drop:hover{background:#213c61;border-color:#a8cfff}
+#app.start .fileIcon{display:grid;place-items:center;width:62px;height:62px;border-radius:17px;border:1px solid #416392;background:#25436b;margin-bottom:9px}
+#app.start .fileIcon .ic{width:35px;height:35px;color:#add3ff;stroke-width:1.55}
+#app.start .drop b{font-size:19px;font-weight:600}
+#app.start .drop small{color:#b7cbe5;font-size:13px}
+#app.start .drop .btn{height:44px;min-width:176px;border-radius:9px;font-size:15px;gap:9px;margin-top:14px;box-shadow:0 4px 13px #0b1d3961}
+#app.start .drop .btn:hover{background:#235ee7}
+#app.start .drop .btn .ic{width:18px;height:18px;color:white;stroke-width:2}
+.startLinks{display:flex;gap:20px;align-items:center;justify-content:center}
+.startLinks i{height:13px;width:1px;background:#475e7c}
+.startLinks button{color:#d1e2f8;font-size:13px}
+.startLinks .ic,.caption .ic{width:15px;height:15px}
+.startLinks button:hover,.caption:hover:not(:disabled){color:white}
+.caption{margin-top:32px;color:#9ab4d4;font-size:12px;white-space:normal}
+.caption .ic:first-child{color:#77c5ff}
+#quickBar{grid-row:3;grid-column:1/-1;background:white;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px clamp(14px,2.4vw,42px);min-height:92px}
+.quickInfo,.qActions{display:flex;gap:12px;align-items:center}
+.quickInfo strong{font-weight:620;font-size:16px}
+.quickInfo p{color:#61718b;font-size:13px;margin:3px 0 0;overflow-wrap:anywhere}
+.qIcon{color:#00866b;background:#e2f8f1;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%}
+.qIcon .ic{height:22px;width:22px;stroke-width:2.2}
+.caution{color:#ae630b;background:#fff3dd}
+.running{background:#eff5ff}.running .spinner{width:23px;height:23px;margin:0}
+.qActions .btn{height:43px;padding:0 19px;font-size:14px;border-radius:9px}
+.qActions .link{margin-right:8px;font-size:13px}
+.qsettings p{margin:0 0 14px 22px;font-size:12px}.qsettings h3{margin-top:0}.qsettings label{font-weight:550}
+.versions{border:1px solid #dce5f4;background:#f6f9fe;padding:13px;border-radius:9px;margin:14px 16px 0;display:grid;gap:10px;font-size:13px}
+.dialogContent .versions{margin:12px 0}
+.vrow{display:flex;align-items:center;gap:9px;font-size:12px}
+.vrow span{flex:1}.vrow button{font-weight:600;font-size:12px;padding:3px 6px;border:1px solid #c9daf9;border-radius:5px;background:white}
+.vrow button:hover{background:#deebff}
+.versions>.link{justify-self:start}.versions .small{line-height:1.6}
+header .file{min-width:0}header #filename{min-width:0}header .brand{flex:none}
+@media(max-width:1030px){#app:not(.simple) .help span,#app:not(.simple) h1 small{display:none}#app:not(.simple) header{gap:6px;padding:0 10px}#app:not(.simple) header .sep{margin:0 2px}}
+@media(max-width:850px){#app.simple header{gap:8px}#app.simple .help span{display:none}.qActions{gap:7px}.qActions .btn{padding:0 13px}.qActions .link{margin-right:0}}
+@media(max-width:750px){
+ #app.simple:not(.start,.wide){height:100dvh;grid-template-rows:54px minmax(300px,1fr) auto 28px}
+ #app.simple header{padding:0 10px}#app.simple header .file:has(#page:not([hidden])),#app:not(.simple) header .file:has(#page:not([hidden])){display:flex}
+ header .file .ic,header #filename,header:has(#page:not([hidden])) .brand h1{display:none}
+ #app:not(.simple) header h1{display:none}
+ #page{padding:4px;max-width:98px}
+ #quickBar{display:grid;padding:13px 15px;gap:12px}.qActions .btn{flex:1;height:40px}.qActions{justify-content:flex-end}.qIcon{width:32px;height:32px}.qIcon .ic{width:17px;height:17px}.quickInfo strong{font-size:14px}.quickInfo p{font-size:12px}
+ #app.start .wcard p{font-size:13px}#app.start .drop{padding:26px 12px}#app.start .caption{margin-top:23px}
+}
+@media(max-height:620px){#app.start #welcome{padding:8px}#app.start .drop{margin:15px auto;padding:14px}#app.start .fileIcon{width:46px;height:46px;margin:0}#app.start .caption{margin-top:15px}#app.start .wcard h2{font-size:31px}}
+
+.simple .graphDrawing text{font-size:var(--preview-text);font-weight:500;fill:#ffe1a0;paint-order:stroke;stroke:#101b2b;stroke-width:3px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.simple .graphDrawing path[stroke="#ffd378"]{stroke-opacity:.83}
+#app.start footer #pos,#app.start footer .extra,#app.start footer .sep:last-of-type{display:none}
+@media(max-width:450px){#app.simple header{gap:5px;padding:0 9px}#app.simple .brand{gap:5px}#app.simple header .btn{padding:0 6px}.qActions .btn{padding:0 8px}.qActions .btn .ic{width:14px}}
