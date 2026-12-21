@@ -15,18 +15,19 @@ BUILD = ROOT / 'build'
 DIST = ROOT / 'dist'
 sys.path.insert(0, str(ROOT))
 from install_dwg import FILES, install
+from updates import VERSION as RELEASE, version_key
 from PIL import Image, ImageDraw
 
 VERSION = '1.0.4402.50'
 WEB_SHA = 'ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b'
 APP = """index.html icons.js app.js account.js associations.js vision.js quick.js solver.js review.js
 quick.css solver.css review.css chatgpt-logo-white.svg sample.pdf engine.py server.py reviewer.py
-siwc.py graphsolve.py sketch.py""".split()
+siwc.py graphsolve.py sketch.py updates.js updates.py VERSION""".split()
 DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.example.json']
 TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
          'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
-         'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','.gitignore']
-SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','host.py','build.py','桌面版说明.md']
+         'regression.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
+SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','host.py','build.py','verify.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 PY = Path(sys.base_prefix)
 SITE = Path(sys.prefix) / 'Lib/site-packages'
@@ -47,7 +48,7 @@ def tree(src, dest, skip=()):
 def compile_cs(name, dest, *args):
     subprocess.run([str(CSC), '/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
         '/win32manifest:'+str(HERE/'app.manifest'), '/win32icon:'+str(BUILD/'app.ico'), '/out:'+str(dest),
-        '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',*args, str(HERE/name)],check=True)
+        '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',str(BUILD/'AssemblyInfo.cs'),*args, str(HERE/name)],check=True)
 
 
 def webview(folder):
@@ -108,6 +109,10 @@ def icon():
 
 
 def package():
+    version_key(RELEASE)
+    (BUILD/'AssemblyInfo.cs').write_text(
+        f'[assembly: System.Reflection.AssemblyVersion("{RELEASE}.0")]\n'
+        f'[assembly: System.Reflection.AssemblyInformationalVersion("{RELEASE}")]\n', encoding='ascii')
     icon()
     folder = Path(tempfile.mkdtemp(dir=BUILD,prefix='windows-'))
     print('Staging',folder,flush=True)
@@ -147,9 +152,13 @@ def package():
     exe = DIST/'CADFlow.exe'
     compile_cs('Launcher.cs',exe,'/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
                '/resource:'+str(archive)+',cadflow.zip',str(stamp))
-    print('Version',tag,flush=True)
+    print('Version', RELEASE, 'build', tag, flush=True)
+    checks = []
     for f in (exe,archive,source):
-        print(f.name, f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest())
+        digest = hashlib.sha256(f.read_bytes()).hexdigest()
+        checks.append(f'{digest}  {f.name}\n')
+        print(f.name, f.stat().st_size, digest)
+    (DIST/'SHA256SUMS.txt').write_bytes(''.join(checks).encode('ascii'))
 
 
 if __name__=='__main__':

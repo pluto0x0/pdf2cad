@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 import json,sys,webbrowser,urllib.request,subprocess,threading
+from updates import Updates, VERSION
 from reviewer import models, review
 from siwc import Accounts
 import secrets,time
@@ -12,6 +13,7 @@ PORT=8732
 URL=f'http://127.0.0.1:{PORT}'
 accounts=Accounts(URL+'/auth/callback')
 redirects={}
+updates=Updates()
 slots=threading.BoundedSemaphore(3)
 review_slots=threading.BoundedSemaphore(3)
 def solve(payload):
@@ -64,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if not self.valid():return self.msg('Invalid host',403)
   route=urlsplit(self.path).path
-  if route=='/status':return self.reply(b'{"version":"CADFlow-SLVS-1"}')
+  if route=='/status':return self.reply(json.dumps(dict(version='CADFlow-SLVS-1',appVersion=VERSION)).encode())
   if route=='/auth/start':
    ticket=parse_qs(urlsplit(self.path).query).get('ticket',[''])[0]
    with accounts.lock:
@@ -85,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
   if route=='/favicon.ico':return self.reply(b'',204)
   if route=='/chatgpt-logo-white.svg':return self.reply((ROOT/'chatgpt-logo-white.svg').read_bytes(),200,'image/svg+xml')
   if route=='/sample.pdf':return self.reply((ROOT/'sample.pdf').read_bytes(),200,'application/pdf')
-  if route not in ['/','/app.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/quick.css']:return self.msg('Not found',404)
+  if route not in ['/','/app.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/quick.css']:return self.msg('Not found',404)
   name={'/':'index.html'}.get(route,route[1:])
   self.reply((ROOT/name).read_bytes(),200,'text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
  def do_POST(self):
@@ -100,6 +102,13 @@ class Handler(BaseHTTPRequestHandler):
    if url.path=='/review' and size>20*1024**2:return self.msg('图片过大，请先框选一个视图。')
    raw=self.rfile.read(size)
    if len(raw)!=size:raise ValueError('文件未完整接收。')
+   if url.path=='/updates':
+    try:
+     body=json.loads(raw)
+     state=updates.run(body.get('action'),body.get('enabled'))
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+     return self.msg('无法检查更新。请检查网络或稍后重试。',503)
+    return self.reply(json.dumps(state).encode())
    if url.path=='/account':return self.account(raw)
    if url.path=='/review':
     return self.reply(json.dumps(review(json.loads(raw),accounts,self.headers.get('X-CADFlow-Session'))).encode())

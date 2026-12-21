@@ -1,4 +1,5 @@
 """Private loopback service for the Windows shell. Stdin is the parent lifetime pipe."""
+import os
 import sys
 import threading
 from http.server import ThreadingHTTPServer
@@ -47,6 +48,7 @@ class DesktopAccounts(Accounts):
 
 def start():
     with ThreadingHTTPServer(('127.0.0.1', 0), DesktopHandler) as srv:
+        server.updates = server.Updates(os.environ.get('CADFLOW_DESKTOP_HOME'))
         server.PORT = srv.server_port
         server.URL = 'http://127.0.0.1:' + str(server.PORT)
         server.accounts = DesktopAccounts(server.URL + '/auth/callback')

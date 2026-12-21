@@ -78,3 +78,14 @@ header .file{min-width:0}header #filename{min-width:0}header .brand{flex:none}
 .accountRow strong{margin-right:auto;overflow-wrap:anywhere}
 .usageLink{color:#2365c8;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:980px){header #aiAccount{max-width:210px;font-size:12px}header .help span{display:none}}
+
+/* Stable release channel */
+#updateBadge{font:inherit;color:#466183;min-height:24px;padding:0 6px;border-radius:5px}
+#updateBadge:hover{color:#124ebe;background:#e6efff}
+#updateBadge.available{background:#e3f0ff;color:#1554ca;font-weight:600}
+.releaseBox{display:grid;gap:14px}
+.releaseActions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.releaseBox a{text-decoration:none}
+.releaseBox a.link:hover{text-decoration:underline}
+.releaseBox .option{margin:0}
+@media(max-width:580px){footer .extra,footer #pos{display:none}}

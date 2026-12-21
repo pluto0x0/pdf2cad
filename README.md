@@ -4,7 +4,11 @@
 
 ## Windows 桌面版
 
+[下载最新稳定版](https://github.com/pluto0x0/pdf2cad/releases/latest) · [Windows 打包记录](https://github.com/pluto0x0/pdf2cad/actions/workflows/windows.yml)
+
 桌面应用内置 Python、libslvs 和 ACadSharp，使用 WebView2 显示本机工作台。运行 `Build-Windows.cmd` 构建 EXE 和便携 ZIP，详见[桌面版说明](desktop/桌面版说明.md)。
+
+点击右下角版本号检查更新。桌面版默认每天首次启动时查询 GitHub 公开版本信息，可在更新窗口关闭。源码版只在手动检查时联网。保存工程，退出旧版后再运行下载的新版。更新检查不会发送图纸、审查凭据或账户信息。
 
 ## 快速开始
 
@@ -31,6 +35,17 @@
 - 本地转换无需 AI。可选的 AI 审查会发送当前页或选区图像、局部图和候选数据。原图可能包含隐藏图层。详见[使用说明](使用说明.md)。
 - 仅供单用户在本机使用，请勿将端口开放到网络。不要提交本机配置、私有图纸、工程 JSON 和导出文件。
 - 纯扫描件无法直接恢复矢量轮廓。多视图、不同比例、断线和字形可能造成误判。加工前请核对关键尺寸、孔位、轮廓闭合和公差。
+
+## 发布新版本
+
+推送到 main 或手动运行 CADFlow Windows 工作流会构建并测试 Windows x64 包，测试产物保留 14 天。只有推送与根目录 `VERSION` 匹配的稳定标签时才会发布 GitHub Release。例如，下一版可将 `VERSION` 改为 `1.0.1`，提交并推送到 main，确认构建通过后执行以下命令。
+
+```powershell
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+发布步骤使用 GitHub 自动提供的短期令牌，仅发布任务需要 contents 写权限。生成的 EXE、便携包、源码及 SHA256SUMS.txt 均可公开下载。Windows 用户可通过 `Get-FileHash .\CADFlow.exe -Algorithm SHA256` 核对文件。当前构建未配置代码签名。
 
 ## 验证
 

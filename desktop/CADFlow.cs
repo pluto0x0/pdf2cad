@@ -12,7 +12,6 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("CADFlow")]
 [assembly: AssemblyProduct("CADFlow")]
-[assembly: AssemblyVersion("1.0.0.0")]
 
 sealed class Workspace : Form {
     readonly WebView2 view = new WebView2();
@@ -126,7 +125,10 @@ sealed class Workspace : Form {
             };
             web.NewWindowRequested += (s,e) => {
                 e.Handled = true;
-                if (e.Uri == "https://chatgpt.com/settings/usage") OpenExternal(e.Uri);
+                if (e.Uri == "https://chatgpt.com/settings/usage" ||
+                    System.Text.RegularExpressions.Regex.IsMatch(e.Uri,
+                      @"\Ahttps://github\.com/pluto0x0/pdf2cad/releases/(latest|tag/v[0-9]+\.[0-9]+\.[0-9]+|download/v[0-9]+\.[0-9]+\.[0-9]+/CADFlow(\.exe|-Windows-x64\.zip))\z"))
+                    OpenExternal(e.Uri);
             };
             web.WebMessageReceived += (s,e) => {
                 if (e.Source != origin + "/") return;

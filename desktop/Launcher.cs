@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 [assembly: AssemblyTitle("CADFlow")]
 [assembly: AssemblyProduct("CADFlow Desktop")]
-[assembly: AssemblyVersion("1.0.0.0")]
 
 static class Launcher {
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

@@ -1,0 +1,81 @@
+name: CADFlow Windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}$') { throw "Invalid VERSION" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "The tag must match VERSION (v$version)"
+          }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: "0.11.16"
+          enable-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Build desktop and portable packages
+        run: .\Build-Windows.cmd
+      - name: Run offline tests
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = "1"
+          .\build\venv\Scripts\python.exe -B -m unittest test_updates test_siwc test_dwg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test_updates.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\build\venv\Scripts\python.exe -B regression.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\build\venv\Scripts\python.exe -B desktop/verify.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: CADFlow-Windows-x64
+          path: |
+            dist/CADFlow.exe
+            dist/CADFlow-Windows-x64.zip
+            dist/CADFlow-source.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: CADFlow-Windows-x64
+          path: dist
+      - name: Publish stable release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --strict -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "CADFlow $GITHUB_REF_NAME" --generate-notes \
+            --notes "Windows x64 用户可下载 CADFlow.exe，或完整解压 CADFlow-Windows-x64.zip 后运行 CADFlow.Windows.exe。更新前请先保存工程并退出旧版。需要 .NET Framework 4.8 和 WebView2。文件校验值见 SHA256SUMS.txt。" \
+            CADFlow.exe CADFlow-Windows-x64.zip CADFlow-source.zip SHA256SUMS.txt
