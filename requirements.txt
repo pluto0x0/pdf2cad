@@ -2,3 +2,5 @@ pymupdf==2.2
 ezdxf==1.4.5
 numpy==2.5.5
 slvs==3.3
+PyJWT[crypto]==2.15.1
+pywin32==312; sys_platform == "win32"

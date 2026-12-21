@@ -25,10 +25,10 @@ function switchMode(i){
  }
 }
 function quickHelp(){
- modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将当前页原图、局部图和候选信息发给已配置的内部 AI 接口。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在标注与导出中选择不同 DXF 版本。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
+ modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将当前页原图、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在标注与导出中选择不同 DXF 版本。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
 }
 function quickSettings(){
- modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>自动处理并显示预览</label><p>关闭后直接进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将当前页原图（含隐藏图层）、局部图和候选信息发送至内部接口 127.0.0.1:8317。关闭后使用本地几何算法与 libslvs。</p><p>设置对本标签页下次打开的新图纸或新页生效。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
+ modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>自动处理并显示预览</label><p>关闭后直接进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将当前页原图（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>设置对本标签页下次打开的新图纸或新页生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p><button class="btn blue fill" id="prefSave">完成</button></div>');
  const sync=()=>$('autoAI').disabled=!$('autoStart').checked;
  $('autoStart').onchange=sync;sync();
  $('prefSave').onclick=()=>{
@@ -36,7 +36,7 @@ function quickSettings(){
  }
 }
 function welcomeCaption(){
- $('autoCaption').textContent=preferences.auto?(preferences.ai?'自动审查已开启 · 当前页图像将发送至内部 AI 接口':'仅本机处理 · AI 审查已关闭'):'手动模式 · 打开文件后进入进阶面板';
+ $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?'自动审查已开启 · 当前页图像将发送至 '+aiDestination():'仅本机处理 · AI 审查已关闭'):'手动模式 · 打开文件后进入进阶面板';
  $('status').textContent=preferences.auto?'自动转换':'手动处理'
 }
 function initQuick(){
@@ -179,7 +179,7 @@ function checkImprovement(original,result){
 async function automaticReview(job,src,items,stage){
  return vSchedule(job,src,items,job.model,()=>quickJob===job,(done,total)=>quickStatus(job,stage,'已审查 '+done+' / '+total+' 项 · 可缩放预览或跳过 AI'))
 }
-async function launchQuick(withAI=preferences.ai){
+async function launchQuick(withAI=preferences.ai&&aiEnabled()){
  cancelQuick();
  const page=st,job=quickJob={page,controller:new AbortController(),canSkip:false};
  const valid=()=>quickJob===job&&page===st;
@@ -194,15 +194,15 @@ async function launchQuick(withAI=preferences.ai){
     installGraph(base);fit()
    }catch(e){if(!valid())return;st.quick.error='约束未通过，保留分层结果';st.quick.reason=e.message}
   }else st.quick.error='缺少可驱动的尺寸';
-  if(!withAI){st.quick.message=preferences.ai?'按当前编辑重算':'AI 已关闭';return}
+  if(!withAI){st.quick.message=preferences.ai&&aiEnabled()?'按当前编辑重算':'AI 已关闭';return}
   const {rows,groups}=candidates(),features=vModel().features;
   if(!features.length&&!rows.length&&!groups.length&&!work.bindings.length){st.quick.message='没有 AI 候选';return}
   job.canSkip=true;
-  quickStatus(job,'正在连接内部 AI','已生成本地预览，可跳过 AI 审查');
-  const res=await fetch('/models',{signal:job.controller.signal}),models=await res.json();
+  quickStatus(job,'正在连接审查服务','已生成本地预览，可跳过 AI 审查');
+  const res=await fetch('/models',{headers:accountHeaders(),signal:job.controller.signal}),models=await res.json();
   if(!valid())return;
   if(!res.ok||!models.models?.length)throw Error(models.error||'没有可用的审查模型');
-  aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
+  modelNames=models.names||{};aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
   const src=await sourceImage();if(!valid())return;
   const first=[...features,...rows,...groups],draft={...st,ai:null};
   for(const k of ['manual','aiLabels','associations','hidden','arcDecisions','arrayDecisions'])if(st[k])draft[k]={...st[k]};

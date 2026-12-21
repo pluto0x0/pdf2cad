@@ -97,22 +97,23 @@ from threading import Lock
 _cache=OrderedDict()
 _cache_lock=Lock()
 
-def review(body):
+def review(body, accounts, session):
+    local = accounts.check(session) == 'local'
     bypass=isinstance(body,dict) and body.get('refresh') is True
-    key=sha256(json.dumps([body.get(k) for k in ('model','rows','images')] if isinstance(body,dict) else None,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).digest()
+    key=sha256(session.encode() + json.dumps([body.get(k) for k in ('model','rows','images')] if isinstance(body,dict) else None,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).digest()
     with _cache_lock:
         if not bypass and key in _cache:
             _cache.move_to_end(key)
             return dict(_cache[key],cached=True)
-    result=review_once(body)
+    result=review_once(body, None if local else accounts, session)
     if not any(x.get('reason')=='模型遗漏，需复查。' for x in result.get('items',[])):
         with _cache_lock:
             _cache[key]=result
             if len(_cache)>256:_cache.popitem(last=False)
     return dict(result,cached=False)
 
-def review_once(body):
-    if not isinstance(body,dict) or not isinstance(body.get('model'),str) or body.get('model') not in models():raise ValueError('请重新选择可用模型。')
+def review_once(body, accounts, session):
+    if not isinstance(body,dict) or not isinstance(body.get('model'),str) or body.get('model') not in (accounts.models(session) if accounts else models()):raise ValueError('请重新选择可用模型。')
     rows,images=body.get('rows'),body.get('images')
     if not isinstance(rows,list) or not 1<=len(rows)<=24 or len(json.dumps(rows))>30000:raise ValueError('审查候选数量或长度异常。')
     ids=[];choices={}
@@ -147,11 +148,14 @@ def review_once(body):
 请对照第三幅图，检查是否还有箭头、标注线、数字、标题笔画被保留为轮廓，或零件边、孔被误删。status 为 clean 无明显问题、leak 标注残留、loss 轮廓缺失或 unsure 无法判断。summary 简明中文指出具体位置及依据。第三幅仅保留可见零件几何。缺少标注、中心线和不可见的虚线不算误删。不要误报已按设计排除的辅助线。"""
         spot=obj(axis=dict(type='string',enum=['X','Y']),value=string,x=dict(type='number'),y=dict(type='number'))
         schema=obj(summary=string,status=dict(type='string',enum=['clean','leak','loss','unsure']),spots=dict(type='array',items=spot))
-    result=call('/chat/completions',dict(model=body['model'],reasoning_effort='low',
-        messages=[dict(role='system',content=prompt),dict(role='user',content=content)],
-        response_format=dict(type='json_schema',json_schema=dict(name='drawing_review',strict=True,schema=schema))))
+    if accounts:
+        output=accounts.respond(session,body['model'],prompt,content,schema)
+    else:
+        result=call('/chat/completions',dict(model=body['model'],reasoning_effort='low',
+            messages=[dict(role='system',content=prompt),dict(role='user',content=content)],
+            response_format=dict(type='json_schema',json_schema=dict(name='drawing_review',strict=True,schema=schema))))
     try:
-        parsed=json.loads(result['choices'][0]['message']['content'])
+        parsed=json.loads(output if accounts else result['choices'][0]['message']['content'])
     except (ValueError,KeyError,IndexError,TypeError):
         raise ValueError('模型没有返回有效审查内容，请减少候选或切换模型。')
     if survey:

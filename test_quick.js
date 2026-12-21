@@ -5,7 +5,7 @@ const src=fs.readFileSync('quick.js','utf8');
 const st={scale:1};
 const feature={id:'C1',fs:[{i:0}],ok:true,value:20,score:.1};
 const ref={key:'1',target:20,pick:feature,opts:[feature],stamp:'stable'};
-const fake={assert,AbortController,console,st,work:{bindings:[ref],exportShapes:[1],ids:[1]},D:{page:0},sel:-1,selM:-1,selG:-1,pick1:-1,aiModel:'gpt-6-sol',aiModels:[],
+const fake={aiEnabled:()=>true,accountHeaders:()=>({}),modelNames:{},assert,AbortController,console,st,work:{bindings:[ref],exportShapes:[1],ids:[1]},D:{page:0},sel:-1,selM:-1,selG:-1,pick1:-1,aiModel:'gpt-6-sol',aiModels:[],
  askSolver:async()=>({report:[{key:'1',status:'drive'}]}),sketchStamp:()=>'a',reviewStamp:()=>'a',fit(){},panel(){},draw(){},rebuild(){},
  activeSketch:()=>!!st.solution,candidates:()=>({rows:[{id:'D1',key:'x'}],groups:[]}),
  associationRows:()=>[{id:'B1',key:'1',bind:true,points:{C1:[0,0]},geometry:{C1:{}},selected:'C1',candidates:[{id:'C1'}]}],sourceImage:async()=>({}),

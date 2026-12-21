@@ -224,6 +224,8 @@ __marimo__/
 
 # CADFlow host settings, user drawings, optional binaries and outputs
 config.local.json
+*.json
+!config.example.json
 .venv/
 tools/libredwg/
 *.pdf

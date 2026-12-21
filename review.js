@@ -75,7 +75,7 @@ async function surveyReview(src,model,signal,solution=null,refresh=false){
   }
   images.push(c.toDataURL())
  }
- const response=await fetch('/review',{method:'POST',headers:{'X-CADFlow':'1','Content-Type':'application/json'},signal,body:JSON.stringify({model,images,refresh,rows:[{id:'S1'}]})});
+ const response=await fetch('/review',{method:'POST',headers:accountHeaders(),signal,body:JSON.stringify({model,images,refresh,rows:[{id:'S1'}]})});
  const data=await response.json();if(!response.ok)throw Error(data.error||'整图审查失败');
  return {data,box:[x,y,w,h]}
 }
@@ -162,9 +162,9 @@ function requestData(src,rows,model){
 async function refreshModels(){
  if(aiChecking)return;aiChecking=true;aiNetwork='';if(step===4)panel();
  try{
-  let res=await fetch('/models'),data=await res.json();
+  let res=await fetch('/models',{headers:accountHeaders()}),data=await res.json();
   if(!res.ok)throw Error(data.error);
-  aiModels=data.models;if(!aiModels.includes(aiModel))aiModel=aiModels[0]
+  modelNames=data.names||{};aiModels=data.models;if(!aiModels.includes(aiModel))aiModel=aiModels[0]
  }catch(e){aiNetwork=e.message}
  finally{aiChecking=false;if(step===4)panel()}
 }
@@ -375,10 +375,11 @@ function reviewPanel(){
  if(D.paper.size)h+='<div class="small">审查画布显示原图。<button class="link" onclick="go(1)">查看筛选后的轮廓</button></div>';
  if(aiTask)h+='<div class="aiRunning" role="status">'+ic('sparkles')+esc(aiTask.progress)+'<button class="link" onclick="stopReview()">停止</button></div>';
  else{
-  h+='<div class="aiControls"><div class="row"><select aria-label="审查模型" onchange="aiModel=this.value">'+aiModels.map(v=>'<option '+(v===aiModel?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select><button class="link" onclick="refreshModels()" '+(aiChecking?'disabled':'')+'>'+(aiChecking?'查询中':'刷新模型')+'</button></div>'+
+  h+='<div class="aiControls"><div class="row"><select aria-label="审查模型" onchange="aiModel=this.value">'+aiModels.map(v=>'<option value="'+esc(v)+'" '+(v===aiModel?'selected':'')+'>'+esc(modelNames[v]||v)+'</option>').join('')+'</select><button class="link" onclick="refreshModels()" '+(aiChecking?'disabled':'')+'>'+(aiChecking?'查询中':'刷新模型')+'</button></div>'+
   '<select aria-label="审查范围" onchange="st.aiScope=this.value;panel()">'+scopes.map(([v,t,c])=>'<option value="'+v+'" '+(v===(st.aiScope||'bindings')?'selected':'')+'>'+t+'（'+c+'）</option>').join('')+'</select>'+
   '<button class="btn fill blue" onclick="runReview()" '+(!count||aiChecking?'disabled':'')+'>'+ic('sparkles')+(a?'重新审查':'运行审查')+' · '+count+' 项</button></div>'+
-  '<div class="small">运行时将'+(st.region?'选区':'整页')+'原图（含隐藏图层）、局部图和候选信息发至内部 API。采纳前不改图。</div>';
+  '<div class="small"><button class="link" onclick="accountMenu()">'+esc(aiDestination())+' ›</button> '+(planAccount()?usageLink:'')+'</div>'+
+  '<div class="small">运行时将'+(st.region?'选区':'整页')+'原图（含隐藏图层）、局部图和候选信息发至所选服务。采纳前不改图。</div>';
   if(aiNetwork||st.reviewError)h+=note(esc(aiNetwork||st.reviewError),'warning')
  }
  if(!a){

@@ -322,7 +322,7 @@ function vBatch(items){
  return batches
 }
 async function vFetch(body,signal,refresh){
- const response=await fetch('/review',{method:'POST',headers:{'X-CADFlow':'1','Content-Type':'application/json'},signal,body:JSON.stringify({...body,refresh})});
+ const response=await fetch('/review',{method:'POST',headers:accountHeaders(),signal,body:JSON.stringify({...body,refresh})});
  const data=await response.json();if(!response.ok)throw Error(data.error||'AI 审查失败');return data
 }
 async function vReviewBatch(src,batch,model,signal,refresh=false){
