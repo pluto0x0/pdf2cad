@@ -1,6 +1,22 @@
 'use strict';
 // The simple and advanced views share the same per-page editing state.
-const preferences={auto:true,ai:true};
+const preferences={auto:true,ai:true,cadVersion:'R2007'};
+const cadVersions=['R2007','R2010','R2013'];
+function cadVersionSelector(settings=false){
+ const attrs=settings?'id="prefCadVersion"':'data-cad-version onchange="setCadVersion(this.value)"';
+ return '<label class="cadVersion">DXF / DWG 格式<select '+attrs+'>'+
+  cadVersions.map(v=>'<option value="'+v+'"'+(v===preferences.cadVersion?' selected':'')+'>AutoCAD '+v.slice(1)+'</option>').join('')+
+  '</select></label>'
+}
+function setCadVersion(version){
+ if(!cadVersions.includes(version))return;
+ preferences.cadVersion=version;
+ for(const el of $$('[data-cad-version]'))el.value=version;
+ for(const el of $$('[data-cad-label]'))el.textContent=version
+}
+function cadExport(data,poly,kind){
+ return req('/export',JSON.stringify({...data,poly,dwg:kind==='dwg',cadVersion:preferences.cadVersion}))
+}
 let quickJob=null;
 function isSimple(){return $('app').classList.contains('simple')}
 function showSimple(on){
@@ -25,14 +41,15 @@ function switchMode(i){
  }
 }
 function quickHelp(){
- modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将当前页原图、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在标注与导出中选择不同 DXF 版本。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
+ modal('使用说明','<h3>上传与下载</h3><p>选择或拖入矢量 PDF。工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将当前页原图、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
 }
 function quickSettings(){
- modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>自动处理并显示预览</label><p>关闭后直接进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将当前页原图（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>设置对本标签页下次打开的新图纸或新页生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p><button class="btn blue fill" id="prefSave">完成</button></div>');
+ modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>自动处理并显示预览</label><p>关闭后直接进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>自动运行 AI 审查并采纳通过校验的建议</label><p>将当前页原图（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><p>以上设置对下次打开的新图纸或新页生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
  const sync=()=>$('autoAI').disabled=!$('autoStart').checked;
  $('autoStart').onchange=sync;sync();
  $('prefSave').onclick=()=>{
-  preferences.auto=$('autoStart').checked;preferences.ai=$('autoAI').checked;$('dialog').close();welcomeCaption()
+  preferences.auto=$('autoStart').checked;preferences.ai=$('autoAI').checked;setCadVersion($('prefCadVersion').value);$('dialog').close();
+  if(!D)welcomeCaption();else panel()
  }
 }
 function welcomeCaption(){
@@ -54,7 +71,7 @@ function renderQuick(){
  const report=sol?.report||[],refs=report.filter(z=>z.status==='reference').length;
  const ai=st.ai&&!staleAI()?st.ai:null;
  const pending=ai?.rows.filter(x=>!x.obsolete&&x.state==='pending').length||0;
- const list=[sol?(sol.output?'全图已求解':'参数草图已求解'):'分层视图',count+' 项标注'];
+ const list=[sol?(sol.output?'全图已求解':'参数草图已求解'):'分层视图',count+' 项标注',preferences.cadVersion];
  if(report.length)list.push(report.filter(z=>z.status==='drive').length+' 项驱动');
  if(refs)list.push(refs+' 项参考');
  if(ai){
@@ -294,11 +311,11 @@ function versionPanel(){
   ['layered','分层版 · 求解前',orig&&ready],
   ['raw','分层纯几何 · 求解前',orig&&ready]
  ];
- return '<div class="versions"><div class="title"><b>下载不同版本</b>'+(!D.project?'<button class="link" onclick="quickSettings()">进阶设置</button>':'')+'</div>'+
+ return '<div class="versions"><div class="title"><b>下载不同版本</b>'+(!D.project?'<button class="link" onclick="quickSettings()">进阶设置</button>':'')+'</div>'+cadVersionSelector()+
  versions.filter(v=>v[2]).map(([key,title])=>'<div class="vrow"><span>'+title+'</span>'+['dxf','dwg'].filter(k=>k==='dxf'||D.dwg).map(k=>'<button class="link" aria-label="'+title+' '+k.toUpperCase()+'" onclick="versionDownload(\''+key+'\',\''+k+'\')">'+k.toUpperCase()+'</button>').join('')+'</div>').join('')+
  (ready?'<button class="link" onclick="output(\'json\')">'+ic('file-down')+'参数工程 JSON</button>':'')+
  (st.quick?.reason?note(esc(st.quick.reason),'warning'):'')+
- '<div class="small">以上为固定版本。自定义字高、标注和多段线后，可用顶部「导出文件」下载当前设置。</div></div>'
+ '<div class="small">以上选项共用所选文件格式。自定义字高、标注和多段线后，可用顶部「导出文件」下载当前设置。</div></div>'
 }
 async function versionDownload(key,kind){
  if(busy)return;
@@ -312,7 +329,7 @@ async function versionDownload(key,kind){
  }
  $('dialog').close();lock('正在导出 '+kind.toUpperCase()+'…');
  try{
-  const out=await req('/export',JSON.stringify({...data,poly:key==='polyline',dwg:kind==='dwg'}));
+  const out=await cadExport(data,key==='polyline',kind);
   const a=document.createElement('a');
   a.href=URL.createObjectURL(await out.blob());
   a.download=docFile.name.replace(/(\.cadflow)?\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(solved?'-solved':'-layered')+(annotate?'':'-geometry')+(key==='polyline'?'-polyline':'')+'.'+kind;

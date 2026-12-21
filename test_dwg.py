@@ -11,11 +11,11 @@ import ezdxf
 from engine import create_dxf, dwg_from_dxf, has_dwg, signature
 
 
-def native_check(executable, raw, dxf):
+def native_check(executable, raw, dxf, *, is_dxf=False):
     """Check a throwaway copy. Never repair or write to an open drawing."""
     with tempfile.TemporaryDirectory(prefix='cadflow_audit_') as folder:
         root = Path(folder)
-        drawing = root/'drawing.dwg'
+        drawing = root/('drawing.dxf' if is_dxf else 'drawing.dwg')
         drawing.write_bytes(raw)
         script = root/'audit.scr'
         script.write_text('_.AUDIT\n_N\n(command "_.SAVEAS" "_DXF" "16" "native.dxf")\n'
@@ -26,23 +26,43 @@ def native_check(executable, raw, dxf):
         if result.returncode or not re.search(r'共发现\s*0\s*个错误|\bTotal errors found\s*:?\s*0\b', log, re.I):
             raise AssertionError(f'AutoCAD AUDIT failed ({result.returncode}): {log[-1400:]}')
         actual = ezdxf.readfile(root/'native.dxf')
-        expected = ezdxf.read(io.StringIO(dxf.decode('utf8')))
+        expected = ezdxf.read(io.StringIO(dxf.decode('utf8'), newline=None))
         assert actual.units == expected.units == 4
         before, after = signature(expected), signature(actual)
         assert before == after, ((before-after).most_common(2), (after-before).most_common(2))
-        print(f'  AutoCAD AUDIT clean, {sum(after.values())} entities match', flush=True)
+        print(f'  {expected.dxfversion} {drawing.suffix} AutoCAD AUDIT clean, {sum(after.values())} entities match', flush=True)
 
 
 def check_dwg(data):
+    code = {'R2007':'AC1021', 'R2010':'AC1024', 'R2013':'AC1027'}[data.get('cadVersion','R2007')]
+    dxf = create_dxf(data)
+    doc = ezdxf.read(io.StringIO(dxf.decode('utf8'), newline=None))
+    assert doc.dxfversion == code and doc.units == 4
+    core = os.environ.get('CADFLOW_ACCORE')
+    if core:
+        native_check(core, dxf, dxf, is_dxf=True)
     if not has_dwg():
-        if os.environ.get('CADFLOW_ACCORE'):
+        if core:
             raise RuntimeError('Install DWG support before running native tests')
         return
-    dxf = create_dxf(dict(data, dwg=True))
     output = dwg_from_dxf(dxf)
-    assert output.startswith(b'AC1027')
-    if os.environ.get('CADFLOW_ACCORE'):
-        native_check(os.environ['CADFLOW_ACCORE'], output, dxf)
+    assert output[:6] == code.encode('ascii')
+    if core:
+        native_check(core, output, dxf)
+
+
+class VersionTest(unittest.TestCase):
+    def test_unsupported_versions(self):
+        for version in ['R12','R2018','AC1021',None,{},2007]:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                create_dxf(dict(cadVersion=version))
+
+    def test_version_survives_graph_output(self):
+        output = dict(height=50, shapes=[], circles=[[0,10,10,8,0]], size=2.5,
+                      dims=[['AUTO_D',0,[25,2],['+0.40','+0.30'],'8']])
+        for version in ['R2007','R2010','R2013']:
+            with self.subTest(version=version):
+                check_dwg(dict(solution=dict(output=output),cadVersion=version))
 
 
 @unittest.skipUnless(has_dwg(), 'Install-DWG.cmd required')

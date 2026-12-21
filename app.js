@@ -1646,8 +1646,9 @@ function downloads(){
  if(!D)return upload();
  const empty=!(work.shapes.length||work.ids.length||(st.text&&work.sourceText.length));
  let solved=activeSketch();
- let files=[['dxf','DXF · R2013',solved?'导出当前求解结果':'导出当前选区几何及已重建尺寸',!solved&&empty],
- ['dwg','DWG · R2013','ACadSharp 写入并回读，校验通过后下载',!D.dwg||(!solved&&empty)]];
+ const format='<span data-cad-label>'+preferences.cadVersion+'</span>';
+ let files=[['dxf','DXF · '+format,solved?'导出当前求解结果':'导出当前选区几何及已重建尺寸',!solved&&empty],
+ ['dwg','DWG · '+format,'ACadSharp 写入并回读，校验通过后下载',!D.dwg||(!solved&&empty)]];
  if(solved)files.push(['json','参数工程 · JSON','保存求解模型与尺寸，可在独立版重新打开',false]);
  if(work.matches.length)files.push(['csv','尺寸候选 CSV','分层视图的数值、测量和来源',false]);
  const msg=solved&&st.solution.output?'<b>全图求解结果</b><br>'+solutionSummary()+' · '+st.solution.report.filter(r=>r.status==='reference').length+' 项仅参考。导出当前保留的视图。':solved?'<b>'+esc(st.solution.model.name)+'</b><br>'+solutionSummary()+(' · '+st.solution.dims.length+' 项可选标注')+'<br>只导出已求解的轮廓和孔。原图其他视图、手动标注和 PDF 背景不随工程导出。':paperPreview()+omissionText()+'当前导出未求解的分层视图。要用公称值驱动图形，请先按关联求解全图。'+(st.solution?'当前未启用求解结果。':'');
@@ -1668,7 +1669,7 @@ async function output(k){
    if(k==='json')blob=new Blob([JSON.stringify(projectData(),null,2)],{type:'application/json'});
    else{
     let x=activeSketch()?{sketch:projectData(),annotate:!st.noDims,size:st.skSize||null}:payload(false,false);
-    blob=await (await req('/export',JSON.stringify({...x,poly:!!st.poly,dwg:k==='dwg'}))).blob()
+    blob=await (await cadExport(x,!!st.poly,k)).blob()
    }
   }
   let a=document.createElement('a');a.download=docFile.name.replace(/\.(pdf|json)$/i,'')+'-P'+(D.page+1)+(activeSketch()?'-solved':'-selection')+'.'+(k==='json'?'cadflow.json':k);a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);if(!window.cadflowDesktop)toast('文件已生成，请查看浏览器下载')

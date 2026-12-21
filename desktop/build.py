@@ -132,7 +132,7 @@ def package():
     subprocess.run([py,'-B','-c','import engine,server,win32crypt,slvs,jwt; assert engine.has_dwg();'
                     'assert engine.analyze(open("sample.pdf","rb").read(),0)["dwg"];'
                     'dxf=engine.create_dxf(dict(shapes=[],circles=[[0,1,1,2,0]],height=2));'
-                    'assert engine.dwg_from_dxf(dxf).startswith(b"AC1027");print("Portable Python OK")'],
+                    'assert engine.dwg_from_dxf(dxf).startswith(b"AC1021");print("Portable Python OK")'],
                     cwd=folder/'app',check=True)
     source = DIST/'CADFlow-source.zip'
     with zipfile.ZipFile(source,'w',zipfile.ZIP_DEFLATED) as z:

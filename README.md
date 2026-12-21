@@ -14,8 +14,12 @@
 
 1. 在 Windows x64 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，克隆本仓库或解压源码。
 2. 双击 `Start-CADFlow.cmd`。首次启动会联网安装 Python 3.12 和依赖。保持窗口打开，访问 [本机工作台](http://127.0.0.1:8732/)。
-3. 点击「试用示例」或拖入 PDF，按页预览并下载 DXF。需要 DWG 时先运行 `Install-DWG.cmd`，它会下载并校验 ACadSharp 及其依赖，在本地构建 R2013 写入器。旧版 LibreDWG 安装不再使用。
+3. 点击「试用示例」或拖入 PDF，按页预览并下载 DXF。需要 DWG 时先运行 `Install-DWG.cmd`，它会下载并校验 ACadSharp 及其依赖，在本地构建写入器。从旧源码更新后请重新运行此脚本。
 4. 在进阶面板调整区域、比例、几何、尺寸关联和导出版本。要继续编辑约束，请另存参数工程 JSON。DXF 中的原生 DIMENSION 对象只表示标注，求解关系保存在工程中。
+
+## AutoCAD 文件版本
+
+DXF 和 DWG 默认输出 AutoCAD 2007（AC1021）。在首页「进阶设置」或「标注与导出」中切换到 AutoCAD 2010（AC1024）或 2013（AC1027）。设置适用于当前会话的所有导出方式，重启后恢复 2007。切换格式不会改变尺寸、求解参数或图层。旧 DXF 和 DWG 需要从原 PDF 或参数工程重新导出。
 
 ## 用 ChatGPT 订阅审图
 
@@ -38,11 +42,11 @@
 
 ## 发布新版本
 
-推送到 main 或手动运行 CADFlow Windows 工作流会构建并测试 Windows x64 包，测试产物保留 14 天。只有推送与根目录 `VERSION` 匹配的稳定标签时才会发布 GitHub Release。例如，下一版可将 `VERSION` 改为 `1.0.1`，提交并推送到 main，确认构建通过后执行以下命令。
+推送到 main 或手动运行 CADFlow Windows 工作流会构建并测试 Windows x64 包，测试产物保留 14 天。只有推送与根目录 `VERSION` 匹配的稳定标签时才会发布 GitHub Release。例如，下一版可将 `VERSION` 改为 `1.0.2`，提交并推送到 main，确认构建通过后执行以下命令。
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 发布步骤使用 GitHub 自动提供的短期令牌，仅发布任务需要 contents 写权限。生成的 EXE、便携包、源码及 SHA256SUMS.txt 均可公开下载。Windows 用户可通过 `Get-FileHash .\CADFlow.exe -Algorithm SHA256` 核对文件。当前构建未配置代码签名。

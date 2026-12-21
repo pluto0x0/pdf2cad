@@ -17,6 +17,21 @@ vm.createContext(fake);
 vm.runInContext(fs.readFileSync('vision.js','utf8')+'\nvModel=()=>({features:[]});\n'+src+'\nrenderQuick=()=>{};',fake);
 (async()=>{
  const {safeBinding,safeRead,checkImprovement,launchQuick}=fake;
+ const sent=[],selector={},label={};
+ fake.req=(path,data)=>{assert.equal(path,'/export');sent.push(JSON.parse(data))};
+ fake.$$=sel=>[sel==='[data-cad-label]'?label:selector];
+ fake.cadExport({shapes:[]},false,'dxf');
+ assert.equal(sent[0].cadVersion,'R2007');
+ for(const v of ['R2010','R2013','R2007']){
+  fake.setCadVersion(v);
+  assert.equal(selector.value,v);assert.equal(label.textContent,v);
+  assert(fake.cadVersionSelector().includes('value="'+v+'" selected'));
+  fake.cadExport({sketch:{}},true,'dwg');
+  assert.deepEqual(sent.at(-1),{sketch:{},poly:true,dwg:true,cadVersion:v});
+ }
+ fake.setCadVersion('R2018');
+ assert.equal(selector.value,'R2007');
+ delete fake.$$;delete fake.req;
  assert.equal(safeRead({pair:[[0,0],[20,0]],old:'20±0.1',change:true,value:'20'},1),false);
  assert.equal(safeRead({pair:[[0,0],[20,0]],old:'',change:true,value:'200'},1),false);
  const row={key:'1',stamp:'stable',action:'bind',value:'C1'};

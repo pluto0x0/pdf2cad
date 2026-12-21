@@ -43,6 +43,9 @@
 .running{background:#eff5ff}.running .spinner{width:23px;height:23px;margin:0}
 .qActions .btn{height:43px;padding:0 19px;font-size:14px;border-radius:9px}
 .qActions .link{margin-right:8px;font-size:13px}
+.cadVersion{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#34445d}
+.cadVersion select{font:inherit;color:#164baf;background:white;border:1px solid #c4d4eb;border-radius:6px;padding:5px 6px;min-width:0}
+.qsettings .cadVersion{margin:15px 0 6px}
 .qsettings p{margin:0 0 14px 22px;font-size:12px}.qsettings h3{margin-top:0}.qsettings label{font-weight:550}
 .versions{border:1px solid #dce5f4;background:#f6f9fe;padding:13px;border-radius:9px;margin:14px 16px 0;display:grid;gap:10px;font-size:13px}
 .dialogContent .versions{margin:12px 0}

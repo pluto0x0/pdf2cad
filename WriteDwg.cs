@@ -10,7 +10,10 @@ internal static class WriteDwg
     {
         // Start with native DWG dictionaries and owners. Copying all DXF
         // metadata can produce ErrorStatus=53 when AutoCAD opens the file.
-        var doc = new CadDocument(ACadVersion.AC1027);
+        var version = source.Header.Version;
+        if (version != ACadVersion.AC1021 && version != ACadVersion.AC1024 && version != ACadVersion.AC1027)
+            throw new NotSupportedException("Invalid CADFlow drawing version.");
+        var doc = new CadDocument(version);
         // CADFlow has no TABLE entities. The default table style fails AUDIT.
         doc.RootDictionary.Remove("ACAD_TABLESTYLE");
         doc.Header.InsUnits = source.Header.InsUnits;

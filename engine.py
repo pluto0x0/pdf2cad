@@ -167,7 +167,12 @@ def arc_data(p,q,t):
  if t<0:a,b=b,a
  return c,math.dist(p,c),a%360,b%360
 
+CAD_VERSIONS={'R2007':'AC1021','R2010':'AC1024','R2013':'AC1027'}
+
 def create_dxf(data):
+ version=data.get('cadVersion','R2007')
+ if not isinstance(version,str) or version not in CAD_VERSIONS:
+  raise ValueError('不支持的 CAD 文件版本，请选择 R2007、R2010 或 R2013。')
  sketch=data.get('solution')
  if sketch and sketch.get('output'):
   out=sketch['output']
@@ -175,7 +180,7 @@ def create_dxf(data):
         'size':data.get('size') or out['size'],'dims':out['dims'] if data.get('annotate',True) else []}
   sketch=None
  poly=data.get('poly',False)
- d=ezdxf.new('R2013',units=4)
+ d=ezdxf.new(version,units=4)
  d.header['$MEASUREMENT']=1
  m=d.modelspace()
  def layer(name,color):
@@ -321,10 +326,12 @@ def dwg_from_dxf(buf):
     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=45)
   if p.returncode:raise ValueError('DWG 转换或回读失败，请导出 DXF。')
   raw=(root/'out.dwg').read_bytes()
-  if not raw.startswith(b'AC1027'):raise ValueError('未生成有效的 R2013 DWG。')
+  source=ezdxf.readfile(root/'in.dxf')
+  if source.dxfversion not in CAD_VERSIONS.values() or raw[:6]!=source.dxfversion.encode('ascii'):
+   raise ValueError('DWG 版本不匹配。源码版请重新运行 Install-DWG.cmd 更新写入器。')
   try:
-   source=ezdxf.readfile(root/'in.dxf')
    result=ezdxf.readfile(root/'check.dxf')
-   if source.units!=result.units or signature(source)!=signature(result):raise ValueError()
+   if result.dxfversion!=source.dxfversion or source.units!=result.units or signature(source)!=signature(result):
+    raise ValueError()
   except Exception as e:raise ValueError('DWG 回读与源几何或尺寸不一致，已拦截。请导出 DXF。') from e
   return raw
