@@ -27,7 +27,7 @@ DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.exa
 TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
          'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
          'regression.py','test_design.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_selection.js','test_account.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
-SHELL = ['app.manifest','CADFlow.cs','Launcher.cs','UpdateLaunch.cs','Updater.cs','TestUpdater.cs','host.py','build.py','verify.py','桌面版说明.md']
+SHELL = ['app.manifest','CADFlow.cs','SavedExport.cs','Launcher.cs','UpdateLaunch.cs','Updater.cs','TestUpdater.cs','host.py','build.py','verify.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 PY = Path(sys.base_prefix)
 SITE = Path(sys.prefix) / 'Lib/site-packages'
@@ -66,7 +66,7 @@ def webview(folder):
         for name in ('NOTICE.txt','LICENSE.txt'):
             (folder/('WebView2-'+name)).write_bytes(z.read(name))
     compile_cs('CADFlow.cs', folder/'CADFlow.Windows.exe', '/r:System.Web.Extensions.dll',
-               str(HERE/'Updater.cs'), *['/r:'+str(folder/d) for d in dlls])
+               str(HERE/'Updater.cs'), str(HERE/'SavedExport.cs'), *['/r:'+str(folder/d) for d in dlls])
 
 
 def runtime(dest):

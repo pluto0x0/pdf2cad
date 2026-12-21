@@ -19,7 +19,7 @@ def test_updater():
     sources = [src/'UpdateLaunch.cs', src/'TestUpdater.cs']
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([*args, '/define:FIXTURE', '/out:fixture.exe', *sources], cwd=tmp, check=True)
-        subprocess.run([*args, '/r:System.Web.Extensions.dll', '/out:test.exe', *sources, src/'Updater.cs'], cwd=tmp, check=True)
+        subprocess.run([*args, '/r:System.Web.Extensions.dll', '/out:test.exe', *sources, src/'Updater.cs', src/'SavedExport.cs'], cwd=tmp, check=True)
         subprocess.run([Path(tmp)/'test.exe'], cwd=tmp, check=True, timeout=30)
 
 

@@ -22,6 +22,7 @@ sealed class Workspace : Form {
     string origin;
     bool closing, closeAfterDownload;
     int saving;
+    SavedExport lastExport;
     readonly Updater updater = Updater.FromLauncher();
     CancellationTokenSource downloading;
     bool installed;
@@ -61,7 +62,7 @@ sealed class Workspace : Form {
     }
     Workspace() {
         UpdateLaunch.ClearEnvironment();
-        Text = "CADFlow 2.0 原型  ·  图纸转 CAD";
+        Text = "CADFlow 2.0  ·  图纸转 CAD";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -154,6 +155,7 @@ sealed class Workspace : Form {
                         UpdateStatus("ready", updater.VersionName);
                     return;
                 }
+                if (url.StartsWith("export:")) { OpenExport(url); return; }
                 if (updater != null && url.StartsWith("update:")) { UpdateCommand(url); return; }
                 if (System.Text.RegularExpressions.Regex.IsMatch(url,
                     "^" + System.Text.RegularExpressions.Regex.Escape(origin) + @"/auth/start\?ticket=[A-Za-z0-9_-]{32}$"))
@@ -245,10 +247,31 @@ sealed class Workspace : Form {
         }
         base.OnFormClosing(e);
     }
+    void ExportStatus(string error = "") {
+        if (!closing && view.CoreWebView2.Source == origin + "/")
+            view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {
+                type="export", error, id=lastExport == null ? "" : lastExport.Id,
+                name=lastExport == null ? "" : lastExport.Name
+            }));
+    }
+    void OpenExport(string message) {
+        if (closing || lastExport == null) return;
+        try {
+            var command = lastExport.Command(message);
+            if (command != null) {
+                using (Process.Start(command)) {}
+            }
+        } catch (FileNotFoundException) {
+            lastExport = null;
+            ExportStatus("文件已被移动或删除，请重新导出。");
+        } catch (Exception) {
+            ExportStatus("无法打开，请检查文件权限或系统默认应用。");
+        }
+    }
     void SaveFile(object sender, CoreWebView2DownloadStartingEventArgs e) {
         var operation = e.DownloadOperation;
         string ext = Path.GetExtension(e.ResultFilePath).ToLowerInvariant();
-        if (!operation.Uri.StartsWith("blob:" + origin + "/") || (ext!=".json" && ext!=".dxf" && ext!=".dwg")) {
+        if (!operation.Uri.StartsWith("blob:" + origin + "/") || !SavedExport.Allowed(ext)) {
             e.Cancel = true;
             return;
         }
@@ -263,6 +286,11 @@ sealed class Workspace : Form {
                     dialog.OverwritePrompt = true;
                     dialog.RestoreDirectory = true;
                     if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
+                    if (!SavedExport.Matches(dialog.FileName, ext)) {
+                        e.Cancel = true;
+                        ExportStatus("保存时请保留 " + ext + " 扩展名。");
+                        return;
+                    }
                     e.ResultFilePath = dialog.FileName;
                     saving++;
                     bool finished = false;
@@ -271,13 +299,17 @@ sealed class Workspace : Form {
                         finished = true;
                         saving--;
                         if (closing) return;
-                        if (operation.State == CoreWebView2DownloadState.Completed)
-                            view.CoreWebView2.ExecuteScriptAsync("toast('文件已保存')");
-                        if (operation.State == CoreWebView2DownloadState.Interrupted)
-                            view.CoreWebView2.ExecuteScriptAsync("toast('保存失败，请检查目标路径或磁盘空间')");
+                        if (operation.State == CoreWebView2DownloadState.Completed) {
+                            try {
+                                lastExport = new SavedExport(operation.ResultFilePath, ext);
+                                ExportStatus();
+                            } catch (IOException ex) {
+                                ExportStatus(ex.Message);
+                            }
+                        } else ExportStatus("保存失败，请检查目标路径或磁盘空间。");
                     };
                 }
-            } catch { e.Cancel = true; }
+            } catch { e.Cancel = true; ExportStatus("无法保存，请检查目标路径。"); }
             finally { defer.Complete(); }
         });
     }

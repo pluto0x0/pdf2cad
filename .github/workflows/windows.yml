@@ -75,9 +75,9 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --strict -c SHA256SUMS.txt
-          notes="打开 PDF 后，可直接保留整页，也可用矩形和自由路径多次圈选。确认后只处理完整落在选区并集内的图元，请一并选中需要的尺寸标注。"
+          notes="CADFlow 2.0 支持矢量 PDF、扫描 PDF、PNG 和 JPEG。启用 AI 时默认由视觉模型生成参数草图，本地用 libslvs 求解，再对照原图复核。可关闭矢量参考或切回 1.x 矢量模式。图纸加工前请核对关键尺寸、孔位与公差。"
           notes+=$'\n\n'
-          notes+="从 v1.0.2 起，单文件版可点击右下角版本号下载更新，保存工程后点击「重启并更新」。更早版本请退出后手动换用新版 EXE。"
+          notes+="桌面版导出后可直接打开文件或在资源管理器中定位文件。从 v1.0.2 起，单文件版可点击右下角版本号下载更新，保存工程后点击「重启并更新」。更早版本请退出后手动换用新版 EXE。"
           notes+=$'\n\n'
           notes+="Windows x64 用户可下载 CADFlow.exe，或完整解压 CADFlow-Windows-x64.zip 后运行 CADFlow.Windows.exe。需要 .NET Framework 4.8 和 WebView2。文件校验值见 SHA256SUMS.txt。"
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \

@@ -11,6 +11,24 @@ const path=(d,c,w=1,f='none',a='')=>'<path d="'+d+'" class="geo" fill="'+f+'" st
 const line=(a,b,c,w,extra='')=>path('M'+a.slice(0,2)+'L'+b.slice(0,2),c,w,'none',extra);
 const circle=(a,r,c,w=1.5,f='none',attr='')=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+r+'" stroke="'+c+'" stroke-width="'+w+'" class="geo" fill="'+f+'" '+attr+'/>';
 function toast(s){clearTimeout(timeout);$('message').textContent=s;$('message').hidden=false;timeout=setTimeout(()=>$('message').hidden=true,3400)}
+function initExportActions(){
+ const bridge=window.cadflowDesktop&&window.chrome?.webview;
+ if(!bridge)return;
+ const card=$('savedExport'),name=$('savedName');
+ $('dismissExport').onclick=()=>card.hidden=true;
+ bridge.addEventListener('message',({data})=>{
+  if(data?.type!=='export')return;
+  if(data.error){
+   if(!data.id)card.hidden=true;
+   toast(data.error);return
+  }
+  if(!data.id||!data.name)return;
+  name.textContent=name.title=data.name;
+  $('openExport').onclick=()=>bridge.postMessage('export:open:'+data.id);
+  $('showExport').onclick=()=>bridge.postMessage('export:folder:'+data.id);
+  card.hidden=false
+ })
+}
 function modal(t,h){$('dlgTitle').textContent=t;$('dlg').innerHTML=h;if(!$('dialog').open)$('dialog').showModal()}
 function fail(t){modal('操作未完成',note(esc(t),'warning'))}
 function lock(t){busy=!!t;$('busy').hidden=!busy;$('busytext').textContent=t}
@@ -56,6 +74,7 @@ async function openPDF(file,page=0,replace=false,reselect=false){
   }
   cancelQuick();stopReview();
   if(file!==docFile){states={};areaDrafts.clear()}
+  $('savedExport').hidden=true;
   docFile=file;$('app').classList.remove('project');document.title=file.name+' · CAD 重建工作台';
   $('app').classList.remove('start');$('welcome').hidden=true;$('filename').textContent=file.name;$('filename').title=file.name;
   $('page').innerHTML=Array.from({length:Math.min(5000,data.n)},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' / '+data.n+' 页</option>').join('');
@@ -1688,7 +1707,8 @@ async function output(k){
   if(k==='csv'){
    let rows=['标注,配对,当前测量mm,倍率,页码,公称值mm,对称公差mm,来源,方向,箭头1Xmm,箭头1Ymm,箭头2Xmm,箭头2Ymm,标注组,箭头边ID,尺寸线及引线ID,界线ID,数字笔画ID,分层标注状态',...work.matches.map(v=>{
     const pair=v.pair||v.pending,axis=pair?(Math.abs(pair[0][1]-pair[1][1])<.02*dist(...pair)?'X':Math.abs(pair[0][0]-pair[1][0])<.02*dist(...pair)?'Y':'斜向'):'';
-    return ['"'+v.label+'"',v.pair?(v.external?'外置双箭头':'双箭头'):pair?'待录入':'待核对',pair?fmt(dist(...pair)*st.scale,6):'',st.scale,D.page+1,v.pair?v.target:'',v.label.split('±')[1]?.replace(',','.')||'',v.source,axis,...(pair?pair.flatMap(([x,y])=>[fmt(x*st.scale,6),fmt((D.h-y)*st.scale,6)]):['','','','']),v.owner?.id||'',...['arrows','axis','witness','glyphs'].map(k=>[...(v.owner?.[k]||[])].join(' ')),v.spec?st.noNative||st.omitDim?.[v.owner.id]?'隐藏':'DIMENSION':'待核对'].join(',')
+    const safe=text=>'"'+(/^\s*[=+@-]/.test(text)?"'":"")+String(text).replaceAll('"','""')+'"';
+    return [safe(v.label),v.pair?(v.external?'外置双箭头':'双箭头'):pair?'待录入':'待核对',pair?fmt(dist(...pair)*st.scale,6):'',st.scale,D.page+1,v.pair?v.target:'',v.label.split('±')[1]?.replace(',','.')||'',safe(v.source),axis,...(pair?pair.flatMap(([x,y])=>[fmt(x*st.scale,6),fmt((D.h-y)*st.scale,6)]):['','','','']),v.owner?.id||'',...['arrows','axis','witness','glyphs'].map(k=>[...(v.owner?.[k]||[])].join(' ')),v.spec?st.noNative||st.omitDim?.[v.owner.id]?'隐藏':'DIMENSION':'待核对'].join(',')
    })];
    blob=new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'})
   }else{
@@ -1767,6 +1787,6 @@ function help(){
 }
 $('app').classList.add('start');
 $('welcome').innerHTML='<svg id="blueprint" viewBox="0 0 1400 760" preserveAspectRatio="xMidYMid slice"><defs><pattern id="stripe" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path stroke="currentColor" stroke-width="1" d="M0 0V12"/></pattern><g id="mech" fill="none" stroke="currentColor"><g stroke-dasharray="16 5 3 5"><circle r="215"/><path d="M-337 0H337M0 -337V337"/></g><path d="M-115 -266A290 290 0 0 1 245 -155L198 -125A235 235 0 0 0 -94 -215Z" fill="url(#stripe)"/><circle r="128"/><circle r="108"/><circle r="72"/><path d="M-132 -252A284 284 0 0 0 -264 106L-149 66Q-119 56 -101 78M29 125L55 271A280 280 0 0 0 272 -72L126 -34M-284 0V-345M284 0V-345M-284 -330H284"/><g fill="currentColor"><path d="M-284 -330l14 3v-6ZM284 -330l-14 3v-6Z"/></g><g id="bolt"><circle cx="215" r="16"/><circle cx="215" r="10"/><path d="M215 -25V25"/></g><use href="#bolt" transform="rotate(45)"/><use href="#bolt" transform="rotate(90)"/><use href="#bolt" transform="rotate(180)"/><use href="#bolt" transform="rotate(225)"/></g></defs><use href="#mech" transform="translate(45 536) rotate(18)"/><use href="#mech" transform="translate(1370 188) rotate(-138)"/></svg><div class="wcard"></div>';
-initQuick();initAccount();
+initExportActions();initQuick();initAccount();
 new ResizeObserver(()=>{W=cnv.clientWidth;H=cnv.clientHeight;fit()}).observe(cnv);
 W=cnv.clientWidth;H=cnv.clientHeight;

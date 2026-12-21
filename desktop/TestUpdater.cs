@@ -32,6 +32,26 @@ class TestUpdater {
     }
 
     static void Main() {
+        foreach (string ext in new[] {".dxf", ".dwg", ".json", ".csv"}) {
+            string name = "测试 图纸,修订 & 2" + ext.ToUpperInvariant();
+            string path = Path.GetFullPath(name);
+            File.WriteAllText(path, "fixture");
+            var export = new SavedExport(path, ext);
+            Check(export.Name == name);
+            Check(!SavedExport.Matches(path + ".exe", ext));
+            Check(!SavedExport.Matches(path + ".exe", ".exe"));
+            Check(export.Command("export:open:" + path) == null);
+            Check(export.Command("export:open:" + new SavedExport(path, ext).Id) == null);
+            var open = export.Command("export:open:" + export.Id);
+            Check(open.UseShellExecute && open.FileName == path && open.Verb == "open");
+            var folder = export.Command("export:folder:" + export.Id);
+            Check(!folder.UseShellExecute && Path.GetFileName(folder.FileName) == "explorer.exe");
+            Check(folder.Arguments == "/select,\"" + path + "\"");
+            File.Delete(path);
+            try { export.Command("export:open:" + export.Id); throw new Exception("Missing file accepted"); }
+            catch (FileNotFoundException) {}
+        }
+        Console.WriteLine("Saved export actions OK");
         var file = Path.GetFullPath("图纸 工具.exe");
         File.Copy(Assembly.GetExecutingAssembly().Location, file);
         string old = UpdateLaunch.Digest(file), hash = UpdateLaunch.Digest("fixture.exe");

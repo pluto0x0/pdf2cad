@@ -72,7 +72,7 @@ async function loadSketch(file){
   cancelQuick();stopReview();endPicking();areaDrafts.clear();showSimple(preferences.auto);const scale=solved.model.kind==='design'?solved.model.plan.scale:+obj.scale;
   const vs=solved.output?[[0,0],[Math.max(1,...solved.output.shapes.flatMap(s=>s[2].map(p=>p[0])),...solved.output.circles.map(c=>c[1]+c[3]/2)),solved.output.height]]:solved.loops.flat(),w=Math.max(...vs.map(p=>p[0]))/scale,h=Math.max(...vs.map(p=>p[1]))/scale;
   D={project:true,page:0,n:1,w,h,image:'',layers:[],paths:0,arrows:[],lines:[],circles:[],texts:[],paper:new Map(),dwg:solved.dwg};
-  docFile=file;st={scale,edits:{},dims:[],eps:.1,min:0,enabled:[],solution:solved,skScale:scale,past:[]};
+  $('savedExport').hidden=true;docFile=file;st={scale,edits:{},dims:[],eps:.1,min:0,enabled:[],solution:solved,skScale:scale,past:[]};
   states={0:st};st.stamp=sketchStamp();work=null;sel=selG=selM=-1;
   $('app').classList.remove('start');$('app').classList.add('project');$('welcome').hidden=true;$('page').hidden=true;
   $('filename').textContent=file.name;$('filename').title=file.name;document.title=file.name+' · CADFlow';
