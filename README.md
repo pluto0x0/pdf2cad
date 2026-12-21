@@ -44,11 +44,12 @@ DXF 和 DWG 默认输出 AutoCAD 2007（AC1021）。在首页「进阶设置」�
 
 ## 发布新版本
 
-推送到 main 或手动运行 CADFlow Windows 工作流会构建并测试 Windows x64 包，测试产物保留 14 天。只有推送与根目录 `VERSION` 匹配的稳定标签时才会发布 GitHub Release。例如，下一版可将 `VERSION` 改为 `1.0.2`，提交并推送到 main，确认构建通过后执行以下命令。
+推送到 main 或手动运行 CADFlow Windows 工作流会构建并测试 Windows x64 包，测试产物保留 14 天。只有推送与根目录 `VERSION` 匹配的稳定标签时才会发布 GitHub Release。将 `VERSION` 改为新版本号，提交并推送到 main，确认构建通过后执行以下命令。
 
 ```powershell
-git tag v1.0.2
-git push origin v1.0.2
+$tag = 'v' + (Get-Content -Raw VERSION).Trim()
+git tag -a $tag -m "CADFlow $tag"
+git push origin "refs/tags/$tag"
 ```
 
 发布步骤使用 GitHub 自动提供的短期令牌，仅发布任务需要 contents 写权限。生成的 EXE、便携包、源码及 SHA256SUMS.txt 均可公开下载。Windows 用户可通过 `Get-FileHash .\CADFlow.exe -Algorithm SHA256` 核对文件。当前构建未配置代码签名。
