@@ -61,7 +61,7 @@ async function surveyReview(src,model,signal,solution=null,refresh=false){
  x=Math.max(src.x,x-pad);y=Math.max(src.y,y-pad);X=Math.min(src.x+src.w,X+pad);Y=Math.min(src.y+src.h,Y+pad);
  if(!(X>x&&Y>y)){x=src.x;y=src.y;X=x+src.w;Y=y+src.h}
  const w=X-x,h=Y-y,k=2300/Math.max(w,h);
- const images=[src.c.toDataURL()];
+ const images=[];
  for(const original of [true,false]){
   const c=makeCanvas(Math.ceil(w*k),Math.ceil(h*k)),ctx=c.getContext('2d');
   ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.scale(k,k);ctx.translate(-x,-y);
@@ -116,7 +116,7 @@ function reconcileSurvey(data,box,rows,model){
 }
 
 function evidenceImage(src,rows){
- const binding=rows.some(r=>r.bind),cols=Math.min(binding?2:3,Math.ceil(Math.sqrt(rows.length))),tw=binding?850:600,th=binding?610:344;
+ const binding=rows.some(r=>r.bind),cols=Math.min(binding?2:4,Math.ceil(Math.sqrt(rows.length))),tw=binding?850:600,th=binding?610:344;
  const c=makeCanvas(cols*tw,Math.ceil(rows.length/cols)*th),ctx=c.getContext('2d');
  ctx.fillStyle='#e4ecf8';ctx.fillRect(0,0,c.width,c.height);
  rows.forEach((r,index)=>{
@@ -149,15 +149,19 @@ function evidenceImage(src,rows){
  return c.toDataURL()
 }
 function requestData(src,rows,model){
- let k=Math.min(1,1700/Math.max(src.c.width,src.c.height)),c=makeCanvas(Math.max(1,Math.round(src.c.width*k)),Math.max(1,Math.round(src.c.height*k)));
- c.getContext('2d').drawImage(src.c,0,0,c.width,c.height);
+ // D/G cards already contain the source pixels. B cards keep the context
+ // map once per request and keep six legible, independently numbered crops per sheet.
+ if(!rows[0].bind)return {model,rows:rows.map(r=>r.pair?{id:r.id,external:r.external}:{id:r.id,group:r.name,axisCandidate:r.axisCandidate}),
+  images:[evidenceImage(src,rows)]};
+ const images=[vOverview(src,rows,true).canvas.toDataURL()];
+ for(let i=0;i<rows.length;i+=6)images.push(evidenceImage(src,rows.slice(i,i+6)));
  const pct=([x,y])=>[fmt(100*(x-src.x)/src.w,3),fmt(100*(y-src.y)/src.h,3)];
  const features=r=>Object.fromEntries(Object.entries(r.geometry).map(([id,g])=>{
   if(g.radiusPaper){const {radiusPaper,...dims}=g;return [id,dims]}
   return [id,g.arcEnds?{arcEndsPercent:g.arcEnds.map(pct),bulge:g.bulge}:{adjacentEndsPercent:g.adjacentEnds.map(pct)}]
  }));
- let meta=rows.map(r=>r.bind?{id:r.id,kind:r.kind,reading:r.old,arrows:r.pair.map(pct),witnessEndsPercent:r.witnesses.map(pct),geometry:features(r),points:Object.fromEntries(Object.entries(r.points).map(([id,p])=>[id,pct(p)])),selected:r.selected,candidates:r.candidates}:r.pair?{id:r.id,arrowsPercent:r.pair.map(([x,y])=>[fmt(100*(x-src.x)/src.w,2),fmt(100*(y-src.y)/src.h,2)]),external:r.external}:{id:r.id,group:r.name,axisCandidate:r.axisCandidate});
- return {model,rows:meta,images:[c.toDataURL(),evidenceImage(src,rows)]}
+ const meta=rows.map(r=>({id:r.id,kind:r.kind,reading:r.old,arrows:r.pair.map(pct),witnessEndsPercent:r.witnesses.map(pct),geometry:features(r),points:Object.fromEntries(Object.entries(r.points).map(([id,p])=>[id,pct(p)])),selected:r.selected,candidates:r.candidates}));
+ return {model,rows:meta,images}
 }
 async function refreshModels(){
  if(aiChecking)return;aiChecking=true;aiNetwork='';if(step===4)panel();

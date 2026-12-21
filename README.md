@@ -22,6 +22,10 @@
 - 也可将 `config.example.json` 复制为 `config.local.json`，配置本机 OpenAI 兼容接口的密钥，选择「本机 API」。两种审查来源互相独立。
 - 在 Windows 上运行 `.\.venv\Scripts\python.exe -B -m unittest test_siwc` 可离线验证授权流程。登录按钮使用 [OpenAI 提供的品牌图标](https://developers.openai.com/assets/siwc/sign-in-buttons/chatgpt-logo-white.svg)。
 
+## 批量审图
+
+默认每次最多审查 16 项，最多 3 个请求并发。视图、弧段和阵列在原图上共同编号，小圆角附局部放大图。尺寸读数与线组共享拼图。尺寸关联在初审后按最新几何生成，每张高清拼图保留至多 6 个局部视图，单次请求最多携带 3 张拼图及 1 张定位图。各类请求只发送相关的任务规则。独立查漏对照原图与重建结果，不提供候选读数。
+
 ## 数据和适用范围
 
 - 本地转换无需 AI。可选的 AI 审查会发送当前页或选区图像、局部图和候选数据。原图可能包含隐藏图层。详见[使用说明](使用说明.md)。

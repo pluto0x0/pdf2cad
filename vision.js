@@ -199,35 +199,42 @@ function vPath(r,model=vModel()){
   return o.strokes.map(i=>{const e=D.lines[i];return 'M'+e.slice(0,2)+seg(e,e.slice(2,4),e[4])}).join('')
  }).join('')
 }
-function vPicture(src,rows,mode,tool=''){
- const cols=Math.min(rows.length,rows.length<=4?2:3),tw=tool?1100:740,th=tool?760:414;
+// Trace the input strokes, not the circle proposed by the fitter.
+function vSourcePath(r){
+ if(!r.native&&r.strokes?.length)return r.strokes.map(i=>{
+  const p=D.lines[i];return 'M'+p.slice(0,2)+seg(p,p.slice(2,4),p[4])
+ }).join('');
+ return vPath(r)
+}
+function vPicture(src,rows,mode,tw=740,th=414,cols=Math.min(4,Math.ceil(Math.sqrt(rows.length)))){
  const canvas=makeCanvas(cols*tw,Math.ceil(rows.length/cols)*th),ctx=canvas.getContext('2d');
  ctx.fillStyle='#e6edf6';ctx.fillRect(0,0,canvas.width,canvas.height);
  rows.forEach((r,i)=>{
+  const tool=r.query==='overview'?'crop':r.query;
   ctx.save();ctx.translate(tw*(i%cols),th*Math.floor(i/cols));
   ctx.fillStyle='#142f51';ctx.font='bold 20px Arial';ctx.fillText(r.id+'   '+mode,12,25);
   ctx.beginPath();ctx.rect(4,32,tw-8,th-36);ctx.clip();ctx.fillStyle='white';ctx.fillRect(0,0,tw,th);ctx.translate(tw/2,th/2+14);
-  const host=r.host&&vModel().lookup.get(r.host),bb=tool==='component'&&host?host.box:tool==='overview'?[src.x,src.y,src.x+src.w,src.y+src.h]:r.box;
-  const [x,y]=vMid(bb),s=vSpan(bb),pad=Math.max(.1,s*(tool==='crop'||tool==='dimensions'||tool==='neighbors' ? .82 : .19),Math.min(D.owners.h*.4,s*.45));
+  const host=r.host&&vModel().lookup.get(r.host),bb=tool==='component'&&host?host.box:r.box;
+  const [x,y]=vMid(bb),s=vSpan(bb),pad=Math.max(.1,s*(tool==='crop'||tool==='dimensions'||tool==='neighbors' ? 1.45 : .19),Math.min(D.owners.h*.4,s*.45),mode==='DETAIL'&&r.arc?Math.min(1.3*s,D.owners.h*1.8):0);
   const z=Math.min((tw-36)/(bb[2]-bb[0]+pad*2),(th-54)/(bb[3]-bb[1]+pad*2));
   ctx.save();ctx.scale(z,z);ctx.translate(-x,-y);
   ctx.beginPath();ctx.rect(src.x,src.y,src.w,src.h);ctx.clip();
-  ctx.globalAlpha=mode==='PDF'?1:.42;ctx.drawImage(src.c,src.x,src.y,src.w,src.h);ctx.globalAlpha=1;
+  ctx.globalAlpha=mode==='PDF'?1:(mode==='DETAIL' ? .9 : .42);ctx.drawImage(src.c,src.x,src.y,src.w,src.h);ctx.globalAlpha=1;
   if(mode!=='PDF'){
-   ctx.lineWidth=2.7/z;ctx.strokeStyle=mode==='SOURCE'?'#d63332':'#00815f';
-   let path=vPath(r);
-   if(mode==='SOURCE'&&r.strokes?.length&&!r.native){
-    path=r.strokes.map(i=>{const p=D.lines[i];return 'M'+p.slice(0,2)+seg(p,p.slice(2,4),p[4])}).join('');
-    if(r.strokes.length<60)for(const i of r.strokes){const [a,b]=D.lines[i];ctx.fillStyle='#d63332';ctx.fillRect(a-2/z,b-2/z,4/z,4/z)}
+   ctx.lineWidth=2.7/z;ctx.strokeStyle=mode==='FIT'?'#00815f':'rgba(220,42,32,.72)';
+   ctx.stroke(new Path2D(mode==='FIT'?vPath(r):vSourcePath(r)));
+   if(mode==='DETAIL'&&r.arc&&(tool==='fit'||tool==='compare')){
+    ctx.strokeStyle='#00815f';ctx.lineWidth=1.3/z;ctx.setLineDash([5/z,4/z]);ctx.stroke(new Path2D(vPath(r)))
    }
-   ctx.stroke(new Path2D(path))
+   if(mode==='SOURCE'&&!r.native&&r.strokes?.length<60)
+    for(const i of r.strokes){const [a,b]=D.lines[i];ctx.fillStyle='#d63332';ctx.fillRect(a-2/z,b-2/z,4/z,4/z)}
   }
   ctx.restore();
-  if(mode!=='PDF'){
+  if(mode!=='PDF'&&(mode!=='DETAIL'||tool)){
    const labels=[],coord=([a,b])=>[(a-x)*z,(b-y)*z];ctx.font='bold 15px Arial';
    const pin=r.arc?r.arc[0]:r.box;
    numberedPin(ctx,coord(pin),r.id,labels,tw,th,'#163e9e');
-   if(r.feature==='P'){
+   if(r.feature==='P'&&(mode!=='DETAIL'||tool)){
     const reps=[...new Set([0,(r.nx||1)-1,r.ids.length-(r.nx||1),r.ids.length-1,Math.floor(r.ids.length/2)])];
     for(const j of reps)numberedPin(ctx,coord(point(r.ids[j])),'C'+(j+1),labels,tw,th,'#006a59')
    }
@@ -237,32 +244,142 @@ function vPicture(src,rows,mode,tool=''){
   }
   ctx.restore()
  });
- return canvas.toDataURL()
+ return mode==='DETAIL'?canvas:canvas.toDataURL()
 }
 function vNearby(r,tool){
  return vModel().query(vPad(r.box,Math.max(vSpan(r.box)*.7,D.owners.h*2)),80)
   .filter(o=>tool!=='dimensions'||o.kind==='dimension')
   .sort((a,b)=>dist(vMid(a.box),r.pos)-dist(vMid(b.box),r.pos)).slice(0,8)
 }
-function vEvidence(src,rows,model,tool=''){
- const k=Math.min(1,1500/Math.max(src.c.width,src.c.height)),c=makeCanvas(Math.ceil(src.c.width*k),Math.ceil(src.c.height*k));
- c.getContext('2d').drawImage(src.c,0,0,c.width,c.height);
+// One shared drawing per batch. Keep callouts off other labels and target strokes.
+function vOverview(src,rows,binding=false,whole=false){
+ const bounds=binding||whole?[src.x,src.y,src.x+src.w,src.y+src.h]:vUnion(rows.map(r=>r.box));
+ const margin=Math.max(D.owners.h*3,vSpan(bounds)*.13);
+ const [a,b,X,Y]=vPad(bounds,margin),x=Math.max(a,src.x),y=Math.max(b,src.y);
+ const w=Math.min(X,src.x+src.w)-x,h=Math.min(Y,src.y+src.h)-y;
+ if(!(w>0&&h>0))return {detail:rows};
+ const z=Math.min((binding?1200:1800)/Math.max(w,h),src.c.width/src.w*2);
+ const pad=36,c=makeCanvas(Math.ceil(w*z)+2*pad,Math.ceil(h*z)+2*pad),ctx=c.getContext('2d');
+ const coord=([u,v])=>[pad+(u-x)*z,pad+(v-y)*z];
+ const marks=rows.map(r=>{
+  const box=binding?vBounds(r.pair):r.box;
+  let anchor=vMid(box);
+  if(r.feature==='V')anchor=box;
+  if(r.feature==='A'){
+   if(r.native)anchor=vArcPoints(...r.arc,r.arc[0][2])[8];
+   else if(r.strokes?.length)anchor=D.lines[r.strokes[r.strokes.length>>1]]
+  }
+  if(r.feature==='P')anchor=point(r.ids[0]);
+  return {r,box:[...coord(box),...coord(box.slice(2))],pin:coord(anchor)}
+ });
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+ ctx.save();ctx.beginPath();ctx.rect(pad,pad,w*z,h*z);ctx.clip();
+ ctx.drawImage(src.c,...coord([src.x,src.y]),src.w*z,src.h*z);ctx.restore();
+ ctx.font='bold 19px Arial';
+ // Sample the unmarked paper once. Prefer blank space to covering text or dimensions.
+ const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+ function ink([l,t,R,B]){
+  let count=0;
+  for(let i=Math.floor(t);i<B;i+=2)for(let j=Math.floor(l);j<R;j+=2){
+   const p=4*(i*c.width+j);
+   if(pixels[p]<205||pixels[p+1]<205||pixels[p+2]<205)count++
+  }
+  return count
+ }
+ const labels=[],detail=[];
+ for(const m of marks){
+  const {r,box,pin:[u,v]}=m;
+  const crowded=marks.some(t=>t!==m&&t.r.feature===r.feature&&
+    (dist(t.pin,m.pin)<24||r.feature==='P'&&vHit(t.box,box)));
+  const inset=!binding&&(vSpan(box)<26||crowded||u<0||u>c.width||v<0||v>c.height);
+  if(inset)detail.push(r);
+  if(inset&&r.feature!=='A')continue;
+  const width=Math.ceil(ctx.measureText(r.id).width)+12;
+  let label,score=Infinity;
+  for(const d of [17,40,68,94]){
+   for(const [dx,dy] of [[d,-d-24],[-d-width,-d-24],[d,d],[-d-width,d],[d,-12],[-d-width,-12],[-width/2,-d-24],[-width/2,d]]){
+    const l=u+dx,t=v+dy,rect=[l,t,l+width,t+25];
+    if(l<2||t<2||rect[2]>c.width-2||rect[3]>c.height-2)continue;
+    const halo=vPad(rect,5);
+    if(labels.some(o=>vHit(halo,o.rect))||marks.some(o=>vHit(halo,[...o.pin,...o.pin])||o.r.feature==='A'&&vSpan(o.box)<75&&vHit(halo,o.box)))continue;
+    const penalty=ink(rect)*9+d;
+    if(penalty<score){
+     label={rect,m,color:r.feature==='A'?'#c52b22':r.feature==='P'?'#007750':'#1753ad'};
+     score=penalty
+    }
+   }
+   if(score<=d)break
+  }
+  if(!label){if(!inset)detail.push(r);continue}
+  labels.push(label);
+  ctx.save();ctx.translate(pad-x*z,pad-y*z);ctx.scale(z,z);
+  ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  ctx.strokeStyle=label.color;ctx.globalAlpha=.76;ctx.lineWidth=2.6/z;
+  if(r.feature==='V'){
+   const [l,t,R,B]=vPad(r.box,5/z);
+   ctx.setLineDash([8/z,5/z]);ctx.strokeRect(l,t,R-l,B-t)
+  }else if(!binding)ctx.stroke(new Path2D(vSourcePath(r)));
+  ctx.restore()
+ }
+ if(!binding&&detail.length===rows.length)return {canvas:null,detail};
+ for(const {rect:[l,t,R,B],m:{pin:[u,v],r},color} of labels){
+  ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo((l+R)/2,(t+B)/2);ctx.stroke();
+  ctx.fillRect(l,t,R-l,B-t);ctx.fillStyle='white';ctx.fillText(r.id,l+6,t+19)
+ }
+ return {canvas:c,detail}
+}
+
+// Add insets along the long edge. If the combined sheet would make the
+// labels too small after resizing, keep the cards on a separate image.
+function vFeatureSheets(src,canvas,detail){
+ if(!detail.length)return [canvas.toDataURL()];
+ const n=detail.length,large=n<=4;
+ if(canvas){
+  const side=canvas.height>canvas.width;
+  const cols=side?Math.ceil(n/Math.max(1,Math.floor(canvas.height/280))):Math.min(n,Math.max(1,Math.floor(canvas.width/410)));
+  const rows=Math.ceil(n/cols);
+  const space=side?(4100000/canvas.height-canvas.width)/cols:(4100000/canvas.width-canvas.height)/(.66*rows);
+  const tw=Math.floor(Math.min(640,space,side?canvas.height/rows*1.5:canvas.width/cols));
+  const th=Math.floor(tw*.66);
+  const W=side?canvas.width+tw*cols:canvas.width,H=side?canvas.height:canvas.height+th*rows;
+  if(tw>=350&&W<=3000&&H<=3000&&W*H<=4100000){
+   const sheet=makeCanvas(W,H),ctx=sheet.getContext('2d');
+   ctx.fillStyle='white';ctx.fillRect(0,0,W,H);ctx.drawImage(canvas,0,0);
+   ctx.drawImage(vPicture(src,detail,'DETAIL',tw,th,cols),side?canvas.width:0,side?0:canvas.height);
+   return [sheet.toDataURL()]
+  }
+ }
+ const cards=vPicture(src,detail,'DETAIL',large?800:570,large?530:365);
+ return canvas?[canvas.toDataURL(),cards.toDataURL()]:[cards.toDataURL()]
+}
+
+// A second round is restricted to unresolved items and uses the same local IDs.
+function vEvidence(src,rows,model,follow=false){
+ let canvas,detail;
+ if(follow){
+  // Even if many items ask for context, send the full selection only once.
+  const overview=rows.filter(r=>r.query==='overview');
+  const shared=overview.length?vOverview(src,overview,false,true):{detail:[]};
+  canvas=shared.canvas;
+  detail=rows.filter(r=>r.query!=='overview'||shared.detail.includes(r))
+ }else ({canvas,detail}=vOverview(src,rows));
+ const images=vFeatureSheets(src,canvas,detail);
  const meta=rows.map(r=>{
-  const [x,y,X,Y]=r.box;
-  const row={id:r.id,boxPercent:[(x-src.x)/src.w,(y-src.y)/src.h,(X-src.x)/src.w,(Y-src.y)/src.h].map(t=>fmt(t*100,3)),...r.facts,final:!!tool};
-  if(tool){
-   row.query=tool;
-   row.nearby=vNearby(r,tool).map((o,i)=>({id:'N'+(i+1),type:o.kind,label:o.label,closed:o.closed,segments:o.strokes.length}));
-   if(r.arc)row.endpointsPaperMM=r.arc.map(p=>p.slice(0,2));
-   if(r.ids)row.sample=r.ids.slice(0,16).map((i,j)=>({id:'C'+(j+1),centerAndDiameterMM:point(i).slice(0,3).map(x=>fmt(x*st.scale,4))}))
+  const row={id:r.id};
+  if(detail.includes(r))row.detail=true;
+  if(r.feature==='P')Object.assign(row,{count:r.ids.length,nx:r.nx,ny:r.ny});
+  if(follow){
+   row.final=true;row.query=r.query;
+   if(['neighbors','dimensions'].includes(r.query))
+    row.nearby=vNearby(r,r.query).map((o,i)=>({id:'N'+(i+1),type:o.kind,label:o.label,segments:o.strokes.length}));
+   if(['fit','pattern','compare'].includes(r.query))row.facts=r.facts
   }
   return row
  });
- const images=[c.toDataURL(),vPicture(src,rows,'PDF',tool),vPicture(src,rows,'SOURCE',tool)];
- if(rows[0].feature==='A'||tool==='compare')images.push(vPicture(src,rows,'FIT',tool));
  return {model,rows:meta,images}
 }
-const vNames={arc:'圆弧',fillet:'相切圆角',polyline:'折线',spline:'非圆曲线',reject:'不成立',grid:'矩形阵列',linear:'直线阵列',polar:'圆周阵列',part:'独立零件',main:'主视图',side:'侧视图',isometric:'轴测图',detail:'局部放大',section:'剖面',frame:'图框',annotation:'注释'};
+const vNames={arc:'圆弧',fillet:'相切圆角',polyline:'折线',spline:'非圆曲线',other:'非轮廓笔画',reject:'不成立',grid:'矩形阵列',linear:'直线阵列',polar:'圆周阵列',part:'独立零件',main:'主视图',side:'侧视图',isometric:'轴测图',detail:'局部放大',section:'剖面',frame:'图框',annotation:'注释'};
 function vAssess(row,item,model){
  const r={...row,...item,state:'pending',model};
  if(item.action!=='classify'){r.action='check';return r}
@@ -275,7 +392,7 @@ function vAssess(row,item,model){
   if(isArc===r.active){r.state='same';if(!isArc)r.autoNote='保留原始笔画，未替换为圆弧。'}
   if(value==='fillet'&&r.facts.tangentErrorDeg?.some(t=>t>3)){r.state='pending';r.autoNote='相邻直线未通过相切检查。'}
   if(isArc&&!r.active&&r.safe&&!r.autoNote)r.effect='arc';
-  else if(r.active&&!r.native&&!isArc&&value!=='reject'){r.effect='lines';r.autoNote='保留原结果，可人工恢复折线。'}
+  else if(r.active&&!r.native&&!isArc&&['polyline','spline'].includes(value)){r.effect='lines';r.autoNote='保留原结果，可人工恢复折线。'}
   if(r.state==='pending'&&!r.effect&&!r.autoNote)r.autoNote='未通过拟合条件或与原始几何冲突，请检查。'
  }else if(value===r.kind){
   if(r.eligible&&!st.arrayDecisions?.[r.key])r.effect='array';
@@ -312,46 +429,79 @@ function vLocal(r,index){
  local.selected=conv(r.selected);local.candidates=r.candidates.map(o=>({...o,id:conv(o.id)}));
  return {local,map}
 }
+const V_BATCH_SIZE=16;
 function vBatch(items){
- const cap={B:6,D:12,G:9,V:9,A:6,P:6},batches=[];
+ const batches=[];
+ const family=r=>r.feature?'features':r.bind?'bindings':'marks';
  for(const r of items){
-  const last=batches.at(-1),kind=r.id[0];
-  if(!last||last[0].id[0]!==kind||last.length>=cap[kind])batches.push([r]);
+  const last=batches.at(-1);
+  if(!last||last.length>=V_BATCH_SIZE||family(last[0])!==family(r))batches.push([r]);
   else last.push(r)
  }
  return batches
 }
 async function vFetch(body,signal,refresh){
+ if(signal.aborted)throw Error('审查已取消');
  const response=await fetch('/review',{method:'POST',headers:accountHeaders(),signal,body:JSON.stringify({...body,refresh})});
  const data=await response.json();if(!response.ok)throw Error(data.error||'AI 审查失败');return data
+}
+function vTooLarge(body){
+ return body.images?.some(s=>s.length>12000000)||body.images?.reduce((n,s)=>n+s.length,0)>19*1024**2||
+        (body.rows&&JSON.stringify(body.rows).length>58000)
+}
+function vAnswers(cards,data){
+ const answers=new Map(data.items.map(a=>[a.id,a]));
+ if(answers.size!==cards.length||answers.size!==data.items.length||cards.some(c=>!answers.has(c.id)))throw Error('审查编号异常');
+ return answers
 }
 async function vReviewBatch(src,batch,model,signal,refresh=false){
  const refs=batch.map(vLocal),local=refs.map(o=>o.local),feature=batch[0].feature;
  const body=feature?vEvidence(src,local,model):requestData(src,local,model);
- const data=await vFetch(body,signal,refresh),items=[];
- for(const [i,r] of batch.entries()){
-  if(signal.aborted)throw Error('审查已取消');
-  const {local:card,map}=refs[i];let answer=data.items[i],tool='',cached=data.cached;
-  if(answer?.id!==card.id)throw Error('审查编号异常');
-  if(feature&&answer.action==='inspect'){
-   tool=answer.value;
-   const result=await vFetch(vEvidence(src,[card],model,tool),signal,refresh);
-   if(signal.aborted)throw Error('审查已取消');
-   answer=result.items[0];cached=cached&&result.cached;
-   if(answer?.id!==card.id)throw Error('补查编号异常');
-   if(answer.action==='inspect')answer={...answer,action:'check',value:'',reason:'补查后仍需更多证据。'}
+ // An unusually dense drawing can exceed the loopback upload limits before
+ // reaching 16 rows. Split at row boundaries and rebuild both ID maps.
+ if(batch.length>1&&vTooLarge(body)){
+  const n=Math.ceil(batch.length/2),parts=[];
+  for(const part of [batch.slice(0,n),batch.slice(n)])
+   parts.push(await vReviewBatch(src,part,model,signal,refresh));
+  return {items:parts.flatMap(p=>p.items),summary:parts.map(p=>p.summary).join(' ')}
+ }
+ const data=await vFetch(body,signal,refresh),answers=vAnswers(local,data),items=[];
+ if(signal.aborted)throw Error('审查已取消');
+ const follow=[],tools=new Map();
+ if(feature)for(const card of local){
+  const a=answers.get(card.id);
+  const enlarged=body.rows.find(r=>r.id===card.id)?.detail;
+  const query=a.action==='inspect'?a.value:(a.action==='check'&&!enlarged?'crop':'');
+  if(query){tools.set(card.id,query);follow.push({...card,query})}
+ }
+ let cached=!!data.cached,summary=data.summary||'';
+ if(follow.length){
+  try{
+   const extra=await vFetch(vEvidence(src,follow,model,true),signal,refresh);
+   const checked=vAnswers(follow,extra);
+   for(const [id,a] of checked)answers.set(id,a.action==='inspect'?{id,action:'check',value:'',reason:'补查后仍需更多证据。'}:a);
+   cached=cached&&!!extra.cached;
+   if(extra.summary)summary+=' '+extra.summary
+  }catch(e){
+   if(signal.aborted)throw e;
+   cached=false;
+   for(const {id} of follow)answers.set(id,{id,action:'check',value:'',reason:'此批审查未完成，补查可重试。'+e.message})
   }
+ }
+ if(signal.aborted)throw Error('审查已取消');
+ for(const [i,r] of batch.entries()){
+  const {local:card,map}=refs[i],tool=tools.get(card.id)||'';
+  let answer=answers.get(card.id);
   if(r.bind&&answer.action==='bind'){
    const value=answer.value.split('~').map(k=>map[k]).join('~');
    answer=r.candidates.some(c=>c.id===value)?{...answer,value}:{...answer,action:'check',value:'',reason:'关联编号未通过映射检查。'}
   }
-  if(tool)for(const [n,o] of vNearby(r,tool).entries())map['N'+(n+1)]=o.uid;
-  const result={...answer,id:r.id,localId:card.id,localMap:map,tool,cached:!!cached};
+  if(tool==='neighbors'||tool==='dimensions')for(const [n,o] of vNearby(r,tool).entries())map['N'+(n+1)]=o.uid;
+  const result={...answer,id:r.id,localId:card.id,localMap:map,tool,cached:tool?cached:!!data.cached};
   items.push(feature?vAssess(r,result,model):assess(r,result,model))
  }
- return {items,summary:data.summary}
+ return {items,summary}
 }
-
 
 // One scheduler for the default pipeline and the advanced review panel.
 // Reports retain global keys. Retries in the UI bypass the exact-input cache.
@@ -375,7 +525,9 @@ async function vSchedule(job,src,items,model,live,progress,refresh=false){
    done+=batch.length;update()
   }
  }
- await Promise.all([worker(),worker()]);
+ // The automatic first pass reserves one of three backend slots for S1.
+ const lanes=job.page&&D.image&&!items[0]?.bind?2:3;
+ await Promise.all(Array.from({length:Math.min(lanes,batches.length)},worker));
  return {results:out.flat(),summaries}
 }
 function vOverlay(r,m){

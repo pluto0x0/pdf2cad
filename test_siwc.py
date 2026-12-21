@@ -139,6 +139,32 @@ class TestLogin(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.app.token(self.app.session)
 
+    def test_batch_rules_and_mapping(self):
+        prompt, actions = reviewer.instructions([dict(id='A1'), dict(id='P2')])
+        self.assertIn('fillet', prompt)
+        self.assertNotIn('selected', prompt)
+        self.assertNotIn('bind', actions)
+        self.assertIn('inspect', actions)
+        _, actions = reviewer.instructions([dict(id='A1', final=True)])
+        self.assertNotIn('inspect', actions)
+        ids = ['B'+str(i) for i in range(1, 17)]
+        rows = [dict(id=i, candidates=[dict(id='C1~V1')]) for i in ids]
+        png = base64.b64encode(b'\x89PNG\r\n\x1a\n'+bytes(24)).decode()
+        body = dict(model='demo', rows=rows, images=['data:image/png;base64,'+png]*4)
+        output = dict(summary='ok', items=[dict(id=i,action='bind',value='C1~V1',reason='')
+                                           for i in reversed(ids)])
+        output['items'][0]['value']='C1~V2'
+        with patch.object(reviewer, 'models', return_value=['demo']), patch.object(reviewer, 'call') as api:
+            api.return_value = dict(choices=[dict(message=dict(content=json.dumps(output)))])
+            got = reviewer.review_once(body, None, '')
+            self.assertEqual([a['id'] for a in got['items']], ids)
+            self.assertEqual(got['items'][-1]['action'], 'check')
+            self.assertEqual(got['items'][0]['action'], 'bind')
+            self.assertNotIn('fillet',api.call_args.args[1]['messages'][0]['content'])
+            with self.assertRaises(ValueError):
+                reviewer.review_once(dict(body,rows=rows+[dict(id='B17')]), None, '')
+            api.assert_called_once()
+
     def test_stream(self):
         response = dict(status='completed',output=[dict(type='message',content=[dict(type='output_text',text='ok')])])
         stream = 'data: '+json.dumps(dict(type='response.completed',response=response))+'\n\n'
