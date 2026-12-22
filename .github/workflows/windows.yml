@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PYTHONUTF8 = "1"
-          .\build\venv\Scripts\python.exe -B -m unittest test_updates test_siwc test_dwg test_design
+          .\build\venv\Scripts\python.exe -B -m unittest test_updates test_siwc test_dwg test_design test_projects
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test_updates.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

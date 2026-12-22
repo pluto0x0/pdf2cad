@@ -58,11 +58,18 @@ input[type=number],select{border:1px solid #ccd8e7;padding:6px 9px;border-radius
 
 #app.start:not(.wide){grid-template-columns:0 1fr 0;grid-template-rows:60px minmax(0,1fr) 32px;height:100dvh}
 @media(max-width:750px){#app.start #canvas{height:auto;min-height:0}#app.start .drop{padding:18px 8px}#app.start .wcard{margin:auto}#app.start #welcome{padding:8px}}
-</style><link rel="stylesheet" href="/review.css"><link rel="stylesheet" href="/solver.css"><link rel="stylesheet" href="/quick.css"></head><body>
+</style><link rel="stylesheet" href="/review.css"><link rel="stylesheet" href="/solver.css"><link rel="stylesheet" href="/quick.css"><link rel="stylesheet" href="/projects.css"></head><body>
 <div id="app" class="simple start">
-<header><div class="brand"><svg class="logo" viewBox="0 0 38 40"><path fill="#2061e8" d="M19 0 36 10 19 20 2 10Z"/><path fill="#154ccc" d="M2 13 17.6 22 17.6 40 2 31Z"/><path fill="#468dfa" d="M36 13 20.4 22 20.4 40 36 31Z"/><path d="M11 10 19 5 27 10 19 15Z" fill="white"/><path d="M10 18 10 26 17.6 30.5M28 18 28 26 20.4 30.5" stroke="white" stroke-width="2.3" fill="none"/></svg><h1>CADFlow <small>2.0</small></h1></div><i class="sep"></i>
+<header><button id="toggleHistory" class="icon" title="项目历史" aria-controls="historyRail" aria-label="展开或收起历史项目"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><div class="brand"><svg class="logo" viewBox="0 0 38 40"><path fill="#2061e8" d="M19 0 36 10 19 20 2 10Z"/><path fill="#154ccc" d="M2 13 17.6 22 17.6 40 2 31Z"/><path fill="#468dfa" d="M36 13 20.4 22 20.4 40 36 31Z"/><path d="M11 10 19 5 27 10 19 15Z" fill="white"/><path d="M10 18 10 26 17.6 30.5M28 18 28 26 20.4 30.5" stroke="white" stroke-width="2.3" fill="none"/></svg><h1>CADFlow <small>2.0</small></h1></div><i class="sep"></i>
 <div class="row file"><i data-i="file-text"></i><span id="filename">尚未打开图纸</span><select hidden aria-label="页码" id="page"></select></div>
-<div class="sp"></div><button class="btn" id="aiAccount" onclick="accountMenu()">审查账户</button><button class="btn" onclick="upload()" id="up"><i data-i="upload"></i>打开文件</button><button class="help" onclick="help()" aria-label="使用说明"><i data-i="circle-help"></i><span>使用说明</span></button><button id="advanced" class="btn" onclick="switchMode()"><i data-i="sliders-horizontal"></i>进阶面板</button><button class="btn blue" id="export" onclick="downloads()"><i data-i="download"></i>导出文件<i data-i="chevron-down"></i></button></header>
+<div class="sp"></div><button class="btn" id="aiAccount" onclick="accountMenu()">审查账户</button><button class="btn" onclick="newSession()" id="up"><i data-i="plus"></i>新建会话</button><button class="help" onclick="help()" aria-label="使用说明"><i data-i="circle-help"></i><span>使用说明</span></button><button id="advanced" class="btn" onclick="switchMode()"><i data-i="sliders-horizontal"></i>进阶面板</button><button class="btn blue" id="export" onclick="downloads()"><i data-i="download"></i>导出文件<i data-i="chevron-down"></i></button></header>
+<button hidden id="historyMask" aria-label="关闭历史项目"></button>
+<nav id="historyRail" aria-label="历史项目">
+ <div class="row spread"><h2>历史项目</h2><button class="icon" id="refreshHistory" title="刷新历史项目" aria-label="刷新历史项目"><i data-i="refresh-cw"></i></button></div>
+ <label class="historySearch"><i data-i="search"></i><input id="historySearch" type="search" placeholder="搜索项目" aria-label="搜索项目" autocomplete="off"></label>
+ <div id="projectList"></div>
+ <div id="historyStatus" role="status"></div>
+</nav>
 <aside><div class="stages"><div class="title"><h3>重建流程</h3><button class="ghost" id="play" title="下一步" onclick="go((step+1)%7)"></button></div><div id="steps" style="display:contents"></div></div><div class="layers" id="layers"></div><div class="asideNote"><i data-i="info"></i>自动识别结果须复核后使用</div></aside>
 <main id="canvas"><div id="welcome"></div>
 <div id="grid"></div><svg id="surface" xmlns="http://www.w3.org/2000/svg" aria-label="工程图交互画布"></svg>
@@ -86,4 +93,4 @@ input[type=number],select{border:1px solid #ccd8e7;padding:6px 9px;border-radius
 <input type="file" accept="application/pdf,.pdf,.png,.jpg,.jpeg,.json" id="pdf" hidden>
 <div id="busy" hidden><div class="busybox"><div class="spinner"></div><strong id="busytext"></strong><small>仅在本机处理</small></div></div>
 <div id="dropmask" hidden>松开鼠标打开图纸</div>
-<script src="/icons.js"></script><script src="/associations.js"></script><script src="/review.js"></script><script src="/solver.js"></script><script src="/vision.js"></script><script src="/account.js"></script><script src="/quick.js"></script><script src="/selection.js"></script><script src="/design.js"></script><script src="/app.js"></script><script src="/updates.js"></script></body></html>
+<script src="/icons.js"></script><script src="/associations.js"></script><script src="/review.js"></script><script src="/solver.js"></script><script src="/vision.js"></script><script src="/account.js"></script><script src="/quick.js"></script><script src="/selection.js"></script><script src="/design.js"></script><script src="/projects.js"></script><script src="/app.js"></script><script src="/updates.js"></script></body></html>

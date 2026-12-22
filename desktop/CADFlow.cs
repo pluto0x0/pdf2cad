@@ -26,7 +26,8 @@ sealed class Workspace : Form {
     readonly Updater updater = Updater.FromLauncher();
     CancellationTokenSource downloading;
     bool installed;
-    bool ready;
+    bool ready, flushed;
+    TaskCompletionSource<bool> pendingFlush;
     readonly System.Web.Script.Serialization.JavaScriptSerializer json = new System.Web.Script.Serialization.JavaScriptSerializer();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int RegisterWindowMessage(string name);
@@ -155,6 +156,10 @@ sealed class Workspace : Form {
                         UpdateStatus("ready", updater.VersionName);
                     return;
                 }
+                if (url == "projects:saved" || url == "projects:failed") {
+                    if (pendingFlush != null) pendingFlush.TrySetResult(url == "projects:saved");
+                    return;
+                }
                 if (url.StartsWith("export:")) { OpenExport(url); return; }
                 if (updater != null && url.StartsWith("update:")) { UpdateCommand(url); return; }
                 if (System.Text.RegularExpressions.Regex.IsMatch(url,
@@ -239,11 +244,33 @@ sealed class Workspace : Form {
             if (closeAfterDownload) Close();
         }
     }
+    async void FlushAndClose() {
+        pendingFlush = new TaskCompletionSource<bool>();
+        var saved = pendingFlush.Task;
+        bool ok = false;
+        try {
+            await view.CoreWebView2.ExecuteScriptAsync("void saveBeforeClose()");
+            ok = await Task.WhenAny(saved,Task.Delay(25000)) == saved && await saved;
+        } catch (Exception) {}
+        if (closing) return;
+        if (ok || MessageBox.Show(this, "无法确认项目已保存。仍要退出吗？", "CADFlow",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) {
+            flushed = true;
+            BeginInvoke((Action)Close);
+        } else {
+            pendingFlush = null;
+            if (view.CoreWebView2 != null) await view.CoreWebView2.ExecuteScriptAsync("lock('')");
+        }
+    }
     protected override void OnFormClosing(FormClosingEventArgs e) {
         if (downloading != null && e.CloseReason == CloseReason.UserClosing) {
             e.Cancel = true;
             closeAfterDownload = true;
             downloading.Cancel();
+        } else if (ready && !flushed && e.CloseReason == CloseReason.UserClosing &&
+                   backend != null && !backend.HasExited && view.CoreWebView2.Source == origin + "/") {
+            e.Cancel = true;
+            if (pendingFlush == null) FlushAndClose();
         }
         base.OnFormClosing(e);
     }

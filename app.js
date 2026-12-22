@@ -48,38 +48,36 @@ $('pdf').onchange=e=>{if(e.target.files[0])openPDF(e.target.files[0]);e.target.v
 window.ondragover=e=>{e.preventDefault();if(!busy&&e.dataTransfer.types.includes('Files'))$('dropmask').hidden=false};
 window.ondragleave=e=>{if(e.relatedTarget==null)$('dropmask').hidden=true};
 window.ondrop=e=>{e.preventDefault();$('dropmask').hidden=true;if(!busy&&e.dataTransfer.files[0])openPDF(e.dataTransfer.files[0])};
-async function openPDF(file,page=0,replace=false,reselect=false){
+async function openPDF(file,page=0,record=null,reselect=false){
  if(!file||busy)return;
- if(!replace&&file!==docFile&&docFile&&Object.values(states).some(s=>s.dirty)){
-  modal('更换图纸',note('当前图纸有编辑记录。打开其他文件会清除当前会话，如需保留参数，请先保存工程。')+'<br><div class="row spread"><button class="btn" id="switchCancel">取消</button><button class="btn blue" id="switchOK">继续打开</button></div>');
-  $('switchCancel').onclick=()=>$('dialog').close();
-  $('switchOK').onclick=()=>{$('dialog').close();openPDF(file,page,true)};
-  return
- }
- if(/\.json$/i.test(file.name))return loadSketch(file);
+ if(/\.json$/i.test(file.name))return loadSketch(file,record);
  if(file.size>60*1024**2)return fail('单个文件上限为 60 MB。');
  lock('正在读取图纸第 '+(page+1)+' 页…');
  try{
+  const switching=file!==docFile;
   let data;
   try{data=await (await req('/parse?page='+page,file)).json()}
   catch(e){
-   if(!(preferences.auto&&preferences.design&&preferences.ai&&aiEnabled()&&/\.pdf$/i.test(file.name)))throw e;
+   if(!(record||preferences.auto&&preferences.design&&preferences.ai&&aiEnabled())||!/\.pdf$/i.test(file.name))throw e;
    data=await (await req('/parse?image=1&page='+page,file)).json()
   }
-  const saved=file===docFile&&states[page];
-  const resume=saved&&!reselect&&!areaDrafts.has(page);
+  const saved=switching?record?.state?.states[page]:states[page];
+  const pending=switching?record?.state?.drafts.some(([p])=>p===page):areaDrafts.has(page);
+  const resume=saved&&!reselect&&!pending;
   if(resume){
    data=areaFilter(data,saved.areas);
    data.image=await areaImage(data,saved.areas)
   }
-  cancelQuick();stopReview();
-  if(file!==docFile){states={};areaDrafts.clear()}
+  if(switching){
+   if(!await leaveProject())return;
+   await attachProject(file,record)
+  }else{cancelQuick();stopReview()}
   $('savedExport').hidden=true;
-  docFile=file;$('app').classList.remove('project');document.title=file.name+' · CAD 重建工作台';
-  $('app').classList.remove('start');$('welcome').hidden=true;$('filename').textContent=file.name;$('filename').title=file.name;
+  docFile=file;$('app').classList.remove('project');
+  $('app').classList.remove('start');$('welcome').hidden=true;
   $('page').innerHTML=Array.from({length:Math.min(5000,data.n)},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' / '+data.n+' 页</option>').join('');
   $('page').value=page;$('page').hidden=data.n===1;
-  if(resume)enterPage(data,saved,saved.areas);
+  if(resume)enterPage(data,saved,saved.areas,record?.state?.step);
   else startPicking(data)
  }catch(e){if(D)$('page').value=D.page;fail(e.message)}
  finally{lock('')}
@@ -88,7 +86,7 @@ $('page').onchange=e=>openPDF(docFile,+e.target.value);
 function pageState(areas){
  return {areas,fitCircles:true,enabled:D.layers.map(()=>true),scale:1,eps:.1,repair:false,fill:true,text:false,region:null,min:0,edits:{},dims:[],dirty:false}
 }
-function enterPage(data,saved,areas){
+function enterPage(data,saved,areas,resumeStep=0){
  findRoundPaths(data);
  const first=!saved;
  endPicking();
@@ -96,7 +94,7 @@ function enterPage(data,saved,areas){
  sel=-1;selG=-1;selM=-1;search='';measureMode='';cam={};mode(0);rebuild();
  if(first&&D.owners.objects.size){st.repair=true;st.tangent=true;rebuild()}
  if(first&&work.scaleCount>=3&&work.scaleCount>=work.pairs*.7&&Math.abs(work.suggestion-1)>.001){st.scale=work.suggestion;st.eps=Math.max(.1,.069*st.scale);st.fromDims=true;rebuild()}
- showSimple(first?preferences.auto:isSimple());go(isSimple()?6:0);
+ showSimple(first?preferences.auto:isSimple());go(isSimple()?6:resumeStep);
  if(first&&preferences.auto){
   if(preferences.design&&preferences.ai&&aiEnabled())launchDesign();else launchQuick()
  }
@@ -1450,6 +1448,7 @@ function roundSwitch(){
  return D.fitted?toggle('fitCircles','将分段圆拟合为可编辑圆（'+D.fitted+'）')+'<div class="small">整页候选可能含图框符号。启用会替换对应路径，同心圆仍独立。</div>':''
 }
 function panel(){
+ scheduleProjectSave();
  if(picking)return areaBar();
  nav();
  if(isSimple()){renderQuick();return}
@@ -1770,6 +1769,7 @@ surf.ondblclick=()=>{if(!picking&&!activeTool)fit()};
 $('compare').onpointerdown=e=>e.currentTarget.setPointerCapture(e.pointerId);
 $('compare').onpointermove=e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;slider=Math.max(.025,Math.min(.975,(e.clientX-cnv.getBoundingClientRect().left)/W));transform()};
 window.onkeydown=e=>{
+ if(railOverlay)return;
  if(picking&&!busy&&!$('dialog').open&&!['INPUT','SELECT'].includes(e.target.tagName))return areaKey(e);
  if(e.key==='Enter'&&e.target.matches('.skRow input')){e.preventDefault();e.target.blur();return}
  if(!D||busy||$('dialog').open||['INPUT','SELECT'].includes(e.target.tagName)||e.ctrlKey||e.metaKey)return;
@@ -1787,6 +1787,6 @@ function help(){
 }
 $('app').classList.add('start');
 $('welcome').innerHTML='<svg id="blueprint" viewBox="0 0 1400 760" preserveAspectRatio="xMidYMid slice"><defs><pattern id="stripe" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path stroke="currentColor" stroke-width="1" d="M0 0V12"/></pattern><g id="mech" fill="none" stroke="currentColor"><g stroke-dasharray="16 5 3 5"><circle r="215"/><path d="M-337 0H337M0 -337V337"/></g><path d="M-115 -266A290 290 0 0 1 245 -155L198 -125A235 235 0 0 0 -94 -215Z" fill="url(#stripe)"/><circle r="128"/><circle r="108"/><circle r="72"/><path d="M-132 -252A284 284 0 0 0 -264 106L-149 66Q-119 56 -101 78M29 125L55 271A280 280 0 0 0 272 -72L126 -34M-284 0V-345M284 0V-345M-284 -330H284"/><g fill="currentColor"><path d="M-284 -330l14 3v-6ZM284 -330l-14 3v-6Z"/></g><g id="bolt"><circle cx="215" r="16"/><circle cx="215" r="10"/><path d="M215 -25V25"/></g><use href="#bolt" transform="rotate(45)"/><use href="#bolt" transform="rotate(90)"/><use href="#bolt" transform="rotate(180)"/><use href="#bolt" transform="rotate(225)"/></g></defs><use href="#mech" transform="translate(45 536) rotate(18)"/><use href="#mech" transform="translate(1370 188) rotate(-138)"/></svg><div class="wcard"></div>';
-initExportActions();initQuick();initAccount();
+initExportActions();initProjects();initQuick();initAccount();
 new ResizeObserver(()=>{W=cnv.clientWidth;H=cnv.clientHeight;fit()}).observe(cnv);
 W=cnv.clientWidth;H=cnv.clientHeight;

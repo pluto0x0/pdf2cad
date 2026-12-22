@@ -53,7 +53,7 @@ const el=id=>{
  return elements.get(id)
 };
 Object.assign(env,{$:el,$$:()=>[],states:{},preferences:{auto:true},ic:()=>'',num:String,
- D:null,st:null,drag:null,step:0,view:0,space:false,work:null,surf:el('surface'),fit(){},showSimple(){}});
+ D:null,st:null,drag:null,step:0,view:0,space:false,work:null,surf:el('surface'),fit(){},showSimple(){},scheduleProjectSave(){}});
 const raw={...page,page:0,n:2,w:10,h:10};
 env.startPicking(raw);
 assert.match(el('quickBar').innerHTML,/保留整页并转换/);

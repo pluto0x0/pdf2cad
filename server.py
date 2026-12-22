@@ -1,8 +1,10 @@
-"""Run one private loopback workspace. PDF requests are stateless."""
+"""Run one private loopback workspace. History is stored locally."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 import json,sys,webbrowser,urllib.request,subprocess,threading
+import sqlite3
+from projects import Projects
 from updates import Updates, VERSION
 from reviewer import models, review
 from designer import request_plan
@@ -88,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
   if route=='/favicon.ico':return self.reply(b'',204)
   if route=='/chatgpt-logo-white.svg':return self.reply((ROOT/'chatgpt-logo-white.svg').read_bytes(),200,'image/svg+xml')
   if route=='/sample.pdf':return self.reply((ROOT/'sample.pdf').read_bytes(),200,'application/pdf')
-  if route not in ['/','/app.js','/design.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/selection.js','/quick.css']:return self.msg('Not found',404)
+  if route not in ['/','/projects.js','/projects.css','/app.js','/design.js','/updates.js','/account.js','/associations.js','/icons.js','/review.js','/review.css','/solver.css','/solver.js','/vision.js','/quick.js','/selection.js','/quick.css']:return self.msg('Not found',404)
   name={'/':'index.html'}.get(route,route[1:])
   self.reply((ROOT/name).read_bytes(),200,'text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
  def do_POST(self):
@@ -103,6 +105,17 @@ class Handler(BaseHTTPRequestHandler):
    if url.path in ('/design','/review') and size>20*1024**2:return self.msg('图片过大，请先框选一个视图。')
    raw=self.rfile.read(size)
    if len(raw)!=size:raise ValueError('文件未完整接收。')
+   if url.path=='/projects':
+    try:
+     query=parse_qs(url.query)
+     if query.get('action')==['create']:
+      result=Projects().run(dict(action='create',name=query.get('name',[''])[0]),raw)
+     else:
+      result=Projects().run(json.loads(raw))
+     if isinstance(result,bytes):return self.reply(result,typ='application/octet-stream')
+     return self.reply(json.dumps(result,ensure_ascii=False).encode())
+    except (OSError,sqlite3.Error):
+     return self.msg('无法读写本机项目，请检查磁盘空间和目录权限。',503)
    if url.path=='/updates':
     try:
      body=json.loads(raw)

@@ -20,13 +20,13 @@ from PIL import Image, ImageDraw
 
 VERSION = '1.0.4402.50'
 WEB_SHA = 'ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b'
-APP = """index.html design.js designer.py designsolve.py metric_threads.py icons.js app.js account.js associations.js vision.js quick.js selection.js solver.js review.js
+APP = """index.html projects.py projects.js projects.css design.js designer.py designsolve.py metric_threads.py icons.js app.js account.js associations.js vision.js quick.js selection.js solver.js review.js
 quick.css solver.css review.css chatgpt-logo-white.svg sample.pdf engine.py server.py reviewer.py
 siwc.py graphsolve.py sketch.py updates.js updates.py VERSION""".split()
 DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.example.json']
 TOOLS = ['Build-Windows.cmd','requirements.txt','Start-CADFlow.cmd','Install-DWG.cmd','install_dwg.py',
          'WriteDwg.cs','WriteDwg.exe.config','DWG-LICENSE.txt','test_dwg.py',
-         'regression.py','test_design.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_selection.js','test_account.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
+         'regression.py','test_projects.py','test_design.py','test_graph.py','test_siwc.py','test_prepare.js','test_vision.js','test_quick.js','test_selection.js','test_account.js','test_updates.js','test_updates.py','.gitignore','.github/workflows/windows.yml']
 SHELL = ['app.manifest','CADFlow.cs','SavedExport.cs','Launcher.cs','UpdateLaunch.cs','Updater.cs','TestUpdater.cs','host.py','build.py','verify.py','桌面版说明.md']
 CSC = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 PY = Path(sys.base_prefix)

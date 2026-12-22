@@ -209,6 +209,7 @@ function areaBar(){
  $('areaUndo').disabled=$('areaClear').disabled=!n
 }
 function areaChanged(){
+ scheduleProjectSave();
  const {areas,raw}=picking;
  picking.subset=areaFilter(raw,areas);
  $('areaBase').setAttribute('opacity',areas.length?'.32':'1');
@@ -265,7 +266,7 @@ function areaKey(e){
 async function applyAreas(cancel){
  if(busy||!picking||drag)return;
  const {raw,areas,subset}=picking,saved=states[D.page];
- const reuse=cancel||saved&&saved.areas.length===areas.length&&areas.every((a,i)=>a===saved.areas[i]);
+ const reuse=cancel||saved&&saved.areas.length===areas.length&&JSON.stringify(areas)===JSON.stringify(saved.areas);
  if(!reuse&&saved?.dirty&&!confirm('更改保留区域会清除本页的编辑和求解结果，继续吗？'))return;
  lock('正在整理选区内的图元…');
  try{
@@ -280,5 +281,5 @@ async function applyAreas(cancel){
  }finally{lock('')}
 }
 function reselectAreas(){
- if(!busy&&!quickJob&&!aiTask&&!D.project)openPDF(docFile,D.page,true,true)
+ if(!busy&&!quickJob&&!aiTask&&!D.project)openPDF(docFile,D.page,null,true)
 }
