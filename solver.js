@@ -9,7 +9,7 @@ function projectData(){
  const saved=model.kind==='graph'&&!D.project?{...model,rows:model.rows.map(r=>({...r,review:bindingReviewState(r.key)}))}:model;
  // A cached expansion is only valid for the current parameter values.
  if(saved.kind==='design'&&saved.plan.program){
-  const {ops,params,...plan}=saved.plan;
+  const {ops,params,features,checks,...plan}=saved.plan;
   return {format:'cadflow.slvs/1',scale:st.skScale,model:{...saved,plan},values}
  }
  return {format:'cadflow.slvs/1',scale:st.skScale,model:saved,values}

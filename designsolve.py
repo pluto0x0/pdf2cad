@@ -82,7 +82,7 @@ def solve_design(req):
     dsl='program' in plan
     if dsl:
         from cad_dsl import expand
-        plan,used,refs=expand(plan,req.get('values',{}),ARITY)
+        plan,used,refs=expand(plan,req.get('values',{}),ARITY,model)
     scale=number(plan['scale'])
     fx,fy,fw,fh=[number(v)*scale for v in model['frame']]
     height=number(model['height'])*scale
@@ -112,21 +112,59 @@ def solve_design(req):
     def label(v):
         require(.00001<v<1e7,'标注尺寸超出范围。')
         return ('%.7f'%v).rstrip('0').rstrip('.')
-    def linear(axis,p,q,z):
+    frames=[]
+    grid_spans=set()
+    def world(x,y):
+        if not frames:
+            return [x,y]
+        u,v=x-ox,y-oy
+        for tx,ty,angle,mx,my in reversed(frames):
+            u,v=u*mx,v*my
+            co,si=math.cos(math.radians(angle)),math.sin(math.radians(angle))
+            u,v=tx+u*co-v*si,ty+u*si+v*co
+        return [ox+u,oy+v]
+    def reading(value,index):
+        tol=op.get('tol',{}).get(index) if dsl else None
+        return label(value)+('±'+tol if tol else '')
+    def linear(axis,p,q,z,index=-1):
         a=int(axis=='Y')
         val=abs(q[a]-p[a])
         if val<.00001:return
+        if frames:
+            if any(t[2]%360 for t in frames):
+                # Project onto the dimension axis before rotating the witnesses.
+                q=q[:]
+                q[1-a]=p[1-a]
+                loc=p[:]
+                loc[1-a]=z
+                p,q,loc=world(*p),world(*q),world(*loc)
+                inside(*p);inside(*q)
+                require(abs(loc[0]-fx)<fw*1.25 and abs(loc[1]-fy)<fh*1.25,'标注位置超限。')
+                dims.append(['AUTO_A',p,q,loc,reading(val,index)])
+                return
+            loc=p[:]
+            loc[1-a]=z
+            p,q,z=world(*p),world(*q),world(*loc)[1-a]
         inside(*p);inside(*q)
         require(abs(z-(fy if a==0 else fx))<1.25*(fh if a==0 else fw),'标注位置超限。')
+        span_key=(view_id,axis,*sorted((round(p[a],6),round(q[a],6))))
+        if dsl and tool in ('grid','threadGrid'):
+            grid_spans.add(span_key)
+        elif dsl and tool in ('dimX','dimY') and span_key in grid_spans:
+            return
         token=(axis,*sorted((tuple(p),tuple(q))))
         if token not in annotated:
-            dims.append(['AUTO_'+axis,p,q,z,label(val)])
+            dims.append(['AUTO_'+axis,p,q,z,reading(val,index)])
             annotated.add(token)
     def span(x,y,w,h):
-        linear('X',[x,y],[x+w,y],y-4*size)
-        linear('Y',[x,y],[x,y+h],x-4*size)
+        i=1 if op['tool']=='profile' else 2
+        linear('X',[x,y],[x+w,y],y-4*size,i)
+        linear('Y',[x,y],[x,y+h],x-4*size,i+1)
     def add_shape(v,closed=True,method=None):
         nonlocal count,contacts,edges
+        if frames:
+            sign=math.prod(t[3]*t[4] for t in frames)
+            v=[[*world(x,y),t*sign] for x,y,t in v]
         n=len(v) if closed else len(v)-1
         edges+=n
         require(1<=n and edges<=4000 and (not closed or n>=3 or any(p[2] for p in v)),'轮廓段数异常。')
@@ -146,7 +184,7 @@ def solve_design(req):
                 for a in (0,math.pi/2,math.pi,math.pi*1.5):
                     if ((a-start)*(1 if sweep>0 else -1))%math.tau<=abs(sweep):
                         inside(c[0]+r*math.cos(a),c[1]+r*math.sin(a))
-        if method in ('box','slot'):
+        if method in ('box','slot') and not frames:
             v,num=solve_loop(v,method=='slot')
             count+=num
             contacts+=2*sum(bool(p[2]) for p in v)
@@ -176,6 +214,7 @@ def solve_design(req):
         shapes.append([0,closed,v])
     def ring(x,y,d,pitch=False,thread=None):
         nonlocal count
+        x,y=world(x,y)
         require(d>.0001 and len(circles)<300,'圆数量或直径异常。')
         if thread:
             # The larger radius bounds the full symbol, including its open quadrant.
@@ -193,16 +232,27 @@ def solve_design(req):
         sys.radius(s.add_circle(2,sys.n,p,radius,sys.w),d/2)
         count+=sys.solve()
         require(dist(resultpt(p),[x,y])<1e-6 and abs(2*s.get_param_value(radius['param'][0])-d)<1e-6,'圆校验失败。')
-        token=('D',label(d),pitch)
+        detail=op.get('detail',{}) if dsl else {}
+        suffix=''
+        if detail.get('depth'):
+            suffix=' DEPTH '+label(detail['depth'])
+        if detail.get('angle'):
+            suffix='×'+label(detail['angle'])+'°'
+        token=('D',label(d),pitch,suffix)
         if thread:
             item=dict(thread,id=len(circles))
             threads.append(item)
-            key=(view_id,thread['designation'],thread['drill'])
+            if suffix:item['suffix']=suffix
+            if detail.get('drill_depth'):item['drill_depth']=detail['drill_depth']
+            key=(view_id,thread['designation'],thread['drill'],suffix,detail.get('drill_depth'))
             thread_groups.setdefault(key,[]).append(item)
         elif token not in annotated:
             a=math.radians([-35,-145,32,146,-65,65][sum(t[0]=='D' for t in annotated)%6])
-            loc=[x+(d/2+size*5)*math.cos(a),y+(d/2+size*5)*math.sin(a)]
-            dims.append(['AUTO_D',len(circles),loc,label(d)])
+            if suffix:a=math.radians(35)
+            reach=d/2+size*(5+len(suffix)*.35)
+            loc=[x+reach*math.cos(a),y+reach*math.sin(a)]
+            idx=2 if pitch or tool=='circle' else 3 if tool=='polar' else 6
+            dims.append(['AUTO_D',len(circles),loc,*([{'suffix':suffix}] if suffix else []),reading(d,idx)])
             annotated.add(token)
         circles.append([len(circles),x,y,d,'CONSTRUCTION' if pitch else 0])
     def sweep(angle):
@@ -210,6 +260,7 @@ def solve_design(req):
         return math.tan(math.radians(angle)/4)
     for op in plan['ops']:
         tool,args=op['tool'],op['args']
+        frames=op.get('frame',[]) if dsl else []
         require(isinstance(args,list) and (6<=len(args)<=900 and len(args)%3==0 if tool in ('chain','loop') else len(args)==ARITY.get(tool,-1)),'未知工具或参数数量错误 '+str(tool)[:40])
         reuse=tool in ('reuse','profile')
         dependencies=set()
@@ -265,8 +316,8 @@ def solve_design(req):
             require(nx.is_integer() and ny.is_integer() and min(nx,ny)>=1 and nx*ny<=150 and (nx==1 or dx>d) and (ny==1 or dy>d),'阵列数量或孔距错误。')
             for i in range(int(nx)):
                 for j in range(int(ny)):ring(x+i*dx,y+j*dy,d,thread=thread)
-            if nx>1:linear('X',[x,y],[x+dx,y],y-6*size)
-            if ny>1:linear('Y',[x,y],[x,y+dy],x-6*size)
+            if nx>1:linear('X',[x,y],[x+dx,y],y-6*size,4)
+            if ny>1:linear('Y',[x,y],[x,y+dy],x-6*size,5)
         elif tool=='box':
             w,h,rt,rb,n,j=a[2:]
             add_shape(box_vertices(x,y,w,h,rt,rb,n,j),method='box')
@@ -295,20 +346,47 @@ def solve_design(req):
         elif tool in ('loop','chain'):
             v=[[ox+a[i],oy+a[i+1],sweep(a[i+2])] for i in range(0,len(a),3)]
             if tool=='chain':v[-1][2]=0
-            add_shape(v,tool=='loop')
+            rect=op.get('rectangle') if dsl else None
+            kind='box' if rect else ('arc' if dsl and (op.get('cut') or op.get('path') or op.get('arcSlot')) else None)
+            add_shape(v,tool=='loop',kind)
+            if rect:
+                rx,ry,rw,rh=rect
+                require(min(rw,rh)>0,'矩形尺寸无效。')
+                span(ox+rx,oy+ry,rw,rh)
         else:linear(tool[-1],[x,y],[ox+a[2],oy+a[3]],a[4]+(oy if tool=='dimX' else ox))
+        if dsl and op.get("chamfers"):
+            rect=op["rectangle"] if tool=="loop" else a[:4]
+            cuts=op.get('chamfers',[])
+            groups={}
+            for a1,b1,vertex in cuts:
+                w1,h1=abs(a1[0]-b1[0]),abs(a1[1]-b1[1])
+                groups.setdefault((label(w1),label(h1)),[]).append((a1,b1,vertex))
+            for (w1,h1),group in groups.items():
+                a1,b1,vertex=group[0]
+                pos=[ox+vertex[0],oy+vertex[1]]
+                for axis in ('X',) if w1==h1 else ('X','Y'):
+                    j=int(axis=='Y')
+                    t=a1 if abs(a1[j]-vertex[j])>1e-6 else b1
+                    z=pos[1-j]+(-7 if vertex[1-j]==rect[1-j] else 7)*size
+                    before=len(dims)
+                    linear(axis,pos,[ox+t[0],oy+t[1]],z)
+                    if len(dims)>before and w1==h1:
+                        dims[-1].insert(-1,{'prefix':(str(len(group))+'-' if len(group)>1 else '')+'C'})
+    frames=[]
     for group in thread_groups.values():
         first=group[0]
         i=first['id']
         _,x,y,d,_=circles[i]
-        text=(str(len(group))+'-' if len(group)>1 else '')+first['designation']
+        text=(str(len(group))+'-' if len(group)>1 else '')+first['designation']+first.get('suffix','')
         def leader(deg):
             a=math.radians(deg)
             distance=first['major']/2+size*(5+len(text)*.35)
             return [x+distance*math.cos(a),y+distance*math.sin(a)]
         # The 90° gap is at upper right. Both arrows terminate on visible edges.
         dims.append(['AUTO_M',i,leader(30),first['major'],text])
-        if first['drill']:dims.append(['AUTO_D',i,leader(105),label(d)])
+        if first['drill']:
+            suffix=' DEPTH '+label(first['drill_depth']) if first.get('drill_depth') else ''
+            dims.append(['AUTO_D',i,leader(105),*([{'suffix':suffix}] if suffix else []),label(d)])
     holes=[p[1:4] for p in circles if not p[4]]
     require(shapes or holes,'没有可用的零件几何。')
     require(all(values[k]==v for k,_,v,_ in fields if k not in used),'参考尺寸不能单独修改。')
@@ -318,7 +396,7 @@ def solve_design(req):
     tolerances=model.get('tolerances',[])
     require(isinstance(tolerances,list) and len(tolerances)<=300)
     for spec in dims:
-        if spec[0]!='AUTO_D':continue
+        if spec[0]!='AUTO_D' or len(spec)>4 or '±' in spec[-1]:continue
         _,x,y,d,layer=circles[spec[1]]
         if layer:continue
         matches=[tol for u,v,nom,tol in tolerances if abs(number(nom)-d)<1e-6
@@ -341,6 +419,8 @@ def solve_design(req):
                 all(isinstance(x,str) for x in review['findings']),'复核记录格式错误。')
     result=dict(kind='design',plan=plan,frame=model['frame'],height=model['height'],drafts=drafts,tolerances=tolerances,
                 name=plan['title'],params=fields,desc=' '.join(dict.fromkeys(notes)),review=review)
+    if dsl:
+        result['references']=model.get('references',{})
     return dict(model=result,values=values,loops=[v for _,closed,v in shapes if closed],
                 holes=holes,dims=dims,count=count,dof=0,arcs=sum(bool(p[2]) for _,_,v in shapes for p in v),
                 contacts=contacts,residual=0,output=dict(shapes=shapes,circles=circles,threads=threads,dims=dims,height=height,size=size))

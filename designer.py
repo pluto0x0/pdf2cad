@@ -1,6 +1,7 @@
 """Vision-led reconstruction. The model emits a closed vocabulary, never runnable code."""
 import base64
 import json
+import re
 import struct
 
 import reviewer
@@ -74,11 +75,22 @@ for x in (10,W-10):
     for y in (10,50):
         hole=circle(x,y,D)
 dimX(plate.left,hole.center,70)
-顶层尺寸声明 KEY=dim(正数常量,"中文名","原文证据") 表示 printed，保留公差孔数。推导用 derived、矢量实测用 meas、估计用 est，签名同 dim，不得伪造标注。KEY 为大写字母开头最多16位大写字母数字。一般临时变量可直接赋表达式。支持 + - * / // %、sin/cos(角度)、abs/sqrt/min/max、元组解包、for i in range(N)、for x,y in [(1,2),(3,4)]、if i%2==0:、else:、def f(x,y): 组合绘图（无返回值）。仅位置参数，禁止导入、索引、递归和其他 Python 语法。重复特征优先 grid/polar，再用循环或函数，不逐孔抄坐标。最多300次/循环。避免冗长注释。
+顶层尺寸声明 KEY=dim(正数常量,"中文名","原文证据") 表示 printed，保留公差孔数。推导用 derived、矢量实测用 meas、估计用 est，签名同 dim，不得伪造标注。KEY 为大写字母开头最多16位大写字母数字。一般临时变量可直接赋表达式。支持 + - * / // %、sin/cos(角度)、abs/sqrt/min/max、元组解包、for i in range(N)、for x,y in [(1,2),(3,4)]、if i%2==0:、else:、def f(x,y): 组合绘图（无返回值）。未说明的工具仅用位置参数，禁止导入、索引、递归和其他 Python 语法。重复特征优先 grid/polar，再用循环或函数，不逐孔抄坐标。最多300次/循环。避免冗长注释。
 工具全部用函数调用。box 可省略尾部零值，单半径表示四角。thread 系列可省略末尾 P,B。reuse("L1")、profile("L2",W,H) 必须带引号。loop/chain 可传多个 (x,y) 或 (x,y,扫角) 元组。box/slot/circle/threadHole 的 .center/.left/.right/.top/.bottom 和 line 的 .start/.end 仅为点，可用于 dimX(点,点,尺寸线y) 或 dimY(点,点,尺寸线x)。
 带圆头的弧槽必须核实端部圆心角度，切点不是圆心。角度或异形细节不确定时优先 reuse 对应轮廓并保留标注参数作为参考。螺纹工具 D、P、B 传直接参数名或 0。
 """ + ORIGIN + "工具及位置参数如下（名称后依次为参数，调用用圆括号）：\n" + TOOLS_GUIDE.replace(
     '例：仅标 M5 时 ["X","Y","MAJOR","0","0"]，MAJOR=5。', '仅标 M5 时用 threadHole(x,y,M)，M=5。')
+
+
+REPAIR = reviewer.obj(edits=many(reviewer.obj(old=TEXT,new=TEXT)))
+DSL += """
+局部修订时，对唯一顶层单行赋值可用 old="@变量名"，new 仅给新右侧表达式。例如 old="@s", new="slot(p.center,8,12)"。
+优先用以下特征语法简化计算。已核实的标注优先用 W=dim("D1","总宽")，复用候选数值与公差，减少重复。所有操作重算联动，不要展开阵列或重复标注。
+W=dim(100) 或 W=dim("D1","宽")。hints.dimensions 每行 [编号,候选值,原文,纸面x,y]，仅在原图尺寸和方向核实后使用。ref("C1") 指 hints.circles 第一个圆，ref("A2")、ref("E3") 引用 hints.edges 中圆弧[编号,中心x,y,半径,起角,扫角]、线段[编号,x,y,x2,y2]。引用仅定位，不画图，已自动转换到当前 view 毫米坐标。圆弧用 ref("A2").center 或 .start/.end，不能将图元本身当作点。
+p=box(W,H) 从(0,0)起；p.tl/tr/br/bl 理论角，tm/bm/ml/mr 边中点，center 中心，p.corners 四角。支持 p.tm.down(5)、.up/.left/.right、点+(dx,dy)。建议用 fillet(p.top_corners,r=8)、chamfer(p.bottom_corners,d=2)，仅适用未带缺口或预设圆角的矩形。可引用单个圆角的 .center/.start/.end。槽 slot(点,宽,高)，arc_slot(中心点,中心轨迹半径,槽宽,起角,有符号扫角)。dimX/Y(点,点) 省略尺寸线位置可自动偏移。
+pts=grid(center=p.center,size=(3,2),pitch=(90,82)) 或 grid(origin=左上点,size=(3,2),pitch=(90,82))，pts=polar(中心点,分度圆直径,孔数,首角)。只建立点阵列和间距/分度圆，pts.points 可循环。hole(点或pts,直径)、counterbore(点或pts,通径,沉孔直径,深度)、countersink(点或pts,通径,沉孔直径,角度)、thread_hole(点或pts,"M8x1.25",drill_d=B) 可直接绘图。B 须为印刷 dim 参数，未印省略 drill_d。也可使用原 threadGrid 等。勿重复创建分度圆。check.count(pts,6) 校验阵列数。
+连续轮廓可用 with path((0,0)) as p: 块内 p.right(50)、p.turn(90,r=5)、p.forward(10)、p.to(0,15)、p.close()。with origin(点,angle=30): 使用局部坐标系，块内只用局部坐标。未知点 q=unknown((初始x,初始y))，可用 coincident(q,p.center) 或两条 distance(q,已知点,距离) 确定。优先直接引用。所有角度为度。可在 with origin(中心点): 内使用 with symmetry(x=True,y=True): 复制对称图元，或用 with polar_pattern(中心点,数量): 旋转重复特征。union(a,b)、subtract(a,b)、intersect(a,b) 只支持两个未修剪的普通矩形，替代两个原轮廓。
+"""
 
 
 def revise(previous, edits):
@@ -91,6 +103,13 @@ def revise(previous, edits):
         if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('old','new')):
             raise ValueError('DSL 修订格式错误。')
         old = row['old']
+        if re.fullmatch(r'@[a-zA-Z][a-zA-Z0-9_]{0,31}',old):
+            matches=list(re.finditer(r'^'+re.escape(old[1:])+r'[ \t]*=[ \t]*(?![=])(.+)$',source,re.M))
+            if len(matches)!=1 or not row['new'] or '\n' in row['new']:
+                raise ValueError('特征名称不唯一或替换值无效。')
+            i,j=matches[0].span(1)
+            spans.append((i,j,row['new']))
+            continue
         i = source.find(old)
         if not old or i<0 or source.find(old,i+1)>=0:
             raise ValueError('DSL 修订未能唯一定位原文。')
@@ -119,7 +138,8 @@ def request_plan(body, accounts, session):
     dsl = body.get('dsl') is True
     prompt = DSL if dsl else GUIDE
     if phase == 'repair':
-        prompt += '\n上次草图未能求解。根据错误只修复必要的操作和参数，返回完整可求解草图。'
+        prompt += ('\n上次草图未能求解。仅返回必要 edits 替换源码。old 是 previous.program 中唯一且互不重叠的原文，new 是替换文本。保留未出错的部分。'
+                   if dsl else '\n上次草图未能求解。根据错误只修复必要的操作和参数，返回完整可求解草图。')
     if phase == 'check':
         prompt += """
 严禁增加原图没有的辅助视图或底视图。复核原图沿轴端视图上的每一组 M 螺纹标注是否用 threadHole/threadGrid/threadPolar 表示，核对同组底孔直径、螺距和孔数，禁止删掉已有螺纹语义。细外弧缩小后可能不可见，以螺纹工具指令为准。第二张图为按前次操作实际绘制的同范围纯几何（蓝色为构造线）。与原图逐视图核对拓扑、朝向、孔位数量、名义尺寸、漏项和伪造尺寸。忽略细小整体位移。findings 中文简述证据。无明显错误用pass，不确定用check"""
@@ -140,6 +160,8 @@ def request_plan(body, accounts, session):
             raise ValueError('绘图图片无效。')
         content.append(dict(type='image_url',image_url=dict(url=url,detail='high')))
     schema = (PATCH if dsl else CHECK) if phase=='check' else (PROGRAM if dsl else PLAN)
+    if phase=='repair' and dsl:
+        schema=REPAIR
     if local:
         result=reviewer.call('/chat/completions',dict(model=model,reasoning_effort='low',
             messages=[dict(role='system',content=prompt),dict(role='user',content=content)],
@@ -162,6 +184,8 @@ def request_plan(body, accounts, session):
             raise ValueError('重建复核结果无效。')
         if dsl:
             data['replacement'] = revise(body.get('previous'),data.get('edits')) if data['verdict']=='revise' else None
+    elif phase=='repair' and dsl:
+        return revise(body.get('previous'),data.get('edits'))
     elif dsl and not isinstance(data.get('program'),str):
         raise ValueError('缺少绘图程序。')
     return data

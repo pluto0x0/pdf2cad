@@ -15,7 +15,7 @@ BINARY = {ast.Add:operator.add, ast.Sub:operator.sub, ast.Mult:operator.mul,
 TEST = {ast.Eq:operator.eq, ast.NotEq:operator.ne, ast.Lt:operator.lt,
         ast.LtE:operator.le, ast.Gt:operator.gt, ast.GtE:operator.ge}
 ALLOWED = (ast.Module, ast.Assign, ast.Name, ast.Store, ast.Load, ast.Expr, ast.Call,
-           ast.FunctionDef, ast.arguments, ast.arg, ast.For, ast.If, ast.Compare,
+           ast.With, ast.withitem, ast.keyword, ast.FunctionDef, ast.arguments, ast.arg, ast.For, ast.If, ast.Compare,
            ast.Tuple, ast.List, ast.Attribute, ast.Constant, ast.BinOp, ast.UnaryOp,
            ast.UAdd, ast.USub, ast.In, ast.NotIn, *BINARY, *TEST)
 
@@ -44,6 +44,8 @@ def literal(v):
 class Feature:
     view: int
     points: dict
+    op: object = None
+    data: object = None
 
 
 class Drawing:
@@ -77,9 +79,14 @@ class Drawing:
     def parameter(self, name, call):
         require(re.fullmatch('[A-Z][A-Z0-9]{0,15}',name) and name not in self.globals and
                 len(self.params)<80, '参数名无效、重复或超过 80 个。')
-        require(2<=len(call.args)<=3 and all(isinstance(a,ast.Constant) for a in call.args),
+        require(1<=len(call.args)<=3 and all(isinstance(a,ast.Constant) for a in call.args),
                 '参数格式为 W=dim(100,"宽","原文")，数值必须是常量。')
-        v,label,*evidence = [a.value for a in call.args]
+        args = [a.value for a in call.args]
+        if len(args)==1:
+            args.append(name)
+        if isinstance(args[0],str):
+            args = self.dimension_ref(args)
+        v,label,*evidence = args
         v = number(v)
         value = number(self.overrides.get(name,v))
         require(0<min(v,value) and max(v,value)<1e5 and isinstance(label,str) and
@@ -92,7 +99,7 @@ class Drawing:
         self.step(node)
         if isinstance(node,ast.Constant):
             if isinstance(node.value,str):
-                require(re.fullmatch(r'L\d{1,3}',node.value),'仅允许草稿编号字符串。')
+                require(re.fullmatch(r'(?:[LCAED]\d{1,3}|M\d{1,3}(?:\.\d+)?(?:[x×]\d+(?:\.\d+)?)?)',node.value),'仅允许图纸编号或螺纹规格。')
                 return node.value
             return scalar(node.value)
         if isinstance(node,ast.Name):
@@ -108,7 +115,7 @@ class Drawing:
         if isinstance(node,(ast.Tuple,ast.List)):
             require(len(node.elts)<=300,'序列过长。')
             items = tuple(self.read(a,env) for a in node.elts)
-            require(all(isinstance(a,Scalar) or (type(a)==tuple and len(a)<=9 and
+            require(all(isinstance(a,Scalar) or (isinstance(a,tuple) and len(a)<=9 and
                         all(isinstance(b,Scalar) for b in a)) for a in items),'仅允许数值或坐标序列。')
             return items
         if isinstance(node,ast.UnaryOp):
@@ -116,12 +123,17 @@ class Drawing:
             return scalar(-numeric(a) if isinstance(node.op,ast.USub) else numeric(a),a)
         if isinstance(node,ast.BinOp):
             a,b = self.read(node.left,env), self.read(node.right,env)
+            if isinstance(a,tuple) and isinstance(b,tuple):
+                require(isinstance(node.op,(ast.Add,ast.Sub)),'点只支持加减。')
+                return self.shift(a,b,1 if isinstance(node.op,ast.Add) else -1)
             return scalar(BINARY[type(node.op)](numeric(a),numeric(b)),a,b)
-        if isinstance(node,ast.Call) and node.func.id in MATH:
+        if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id in MATH:
             name = node.func.id
             args = [self.read(a,env) for a in node.args]
             require(2<=len(args)<=16 if name in ('min','max') else len(args)==1,'数学函数参数数量错误。')
             return scalar(MATH[name](*(numeric(a) for a in args)),*args)
+        if isinstance(node,ast.Call):
+            return self.expression_call(node,env)
         raise ValueError('表达式不受支持。')
 
     def control(self, a):
@@ -160,14 +172,14 @@ class Drawing:
             # Each witness point can be a named anchor or two coordinates.
             coords = []
             for a in args[:-1]:
-                if type(a)==tuple:
+                if isinstance(a,tuple):
                     require(len(a)==2 and len(coords) in (0,2),'需要完整的标注点。')
                     coords.extend(a)
                 else:
                     coords.append(a)
             args = [*coords,args[-1]]
-        if name in ('loop','chain') and args and type(args[0])==tuple:
-            require(all(type(a)==tuple and len(a) in (2,3) for a in args),'轮廓需要 (x,y,扫角) 序列。')
+        if name in ('loop','chain') and args and isinstance(args[0],tuple):
+            require(all(isinstance(a,tuple) and len(a) in (2,3) for a in args),'轮廓需要 (x,y,扫角) 序列。')
             args = [v for a in args for v in (*a,scalar(0))[:3]]
         if name=='box' and len(args) in (4,5,6):
             if len(args)==5:
@@ -178,7 +190,8 @@ class Drawing:
         require((6<=len(args)<=900 and len(args)%3==0) if name in ('loop','chain')
                 else len(prefix)+len(args)==self.arity[name],name+' 的参数数量错误。')
         require(len(self.ops)<500,'最多展开 500 条绘图指令。')
-        values = [numeric(a) for a in args]
+        for a in args:
+            numeric(a)
         if name.startswith('thread'):
             major = args[dict(threadHole=2,threadGrid=6,threadPolar=3)[name]]
             require(all(not a.deps or a.key for a in (major,*args[-2:])),
@@ -190,22 +203,8 @@ class Drawing:
         self.ops.append(dict(tool=name,args=prefix+[literal(a) for a in args]))
         if name=='view':
             self.view += 1
-        if name in ('circle','pitch','threadHole','box','slot','line'):
-            x,y,w,*rest = values
-            if name=='line':
-                return Feature(self.view,dict(start=tuple(args[:2]),end=tuple(args[2:])))
-            h = rest[0] if name in ('box','slot') else w
-            if name=='box':
-                x,y = x+w/2,y+h/2
-            def point(a,b):
-                return scalar(a,*args),scalar(b,*args)
-            return Feature(self.view,dict(center=point(x,y),left=point(x-w/2,y),
-                    right=point(x+w/2,y),top=point(x,y-h/2),bottom=point(x,y+h/2)))
 
-    def command(self, node, env):
-        name = node.func.id
-        args = [self.read(a,env) for a in node.args]
-        self.line = node.lineno
+    def invoke(self, name, args):
         if name in self.functions:
             params,body = self.functions[name]
             require(len(args)==len(params) and name not in self.active and len(self.active)<8,
@@ -232,6 +231,7 @@ class Drawing:
             self.step(node)
             if isinstance(node,ast.FunctionDef) and top:
                 self.reserve(node.name)
+                require(node.name not in self.builtins,'不能重定义内置特征。')
                 a = node.args
                 params = [x.arg for x in a.args]
                 require(not (node.decorator_list or node.returns or getattr(node,'type_params',None) or a.posonlyargs or
@@ -242,12 +242,12 @@ class Drawing:
                 self.functions[node.name] = params,node.body
             elif isinstance(node,ast.Assign) and len(node.targets)==1:
                 target,v = node.targets[0],node.value
-                if isinstance(v,ast.Call) and v.func.id in SOURCES:
+                if isinstance(v,ast.Call) and isinstance(v.func,ast.Name) and v.func.id in SOURCES:
                     require(top and isinstance(target,ast.Name),'请在顶层声明尺寸。')
                     self.reserve(target.id)
                     self.parameter(target.id,v)
                 else:
-                    value = self.command(v,env) if isinstance(v,ast.Call) and v.func.id not in MATH else self.read(v,env)
+                    value = self.command(v,env) if isinstance(v,ast.Call) and (isinstance(v.func,ast.Attribute) or v.func.id not in MATH) else self.read(v,env)
                     self.bind(target,value,env)
             elif isinstance(node,ast.Expr) and isinstance(node.value,ast.Call):
                 self.command(node.value,env)
@@ -256,19 +256,22 @@ class Drawing:
                     self.step(node)
                     self.bind(node.target,item,env)
                     self.block(node.body,env)
+            elif isinstance(node,ast.With):
+                self.context(node,env)
             elif isinstance(node,ast.If):
                 self.block(node.body if self.condition(node.test,env) else node.orelse,env)
             else:
                 raise ValueError('不支持的语句。')
 
 
-def expand(plan, overrides, arity):
+def expand(plan, overrides, arity, model=None):
     code = plan['program']
     require(isinstance(code,str) and 0<len(code)<=24000, '指令文本为空或过长。')
-    d = Drawing(overrides,arity)
+    from cad_features import Features, CALLS, ATTRS, METHODS, KEYWORDS
+    d = Features(overrides,arity,model or {},plan)
     try:
         tree = ast.parse(code)
-        calls = set(arity) | set(SOURCES) | set(MATH) | {'range','loop','chain'}
+        calls = set(arity) | set(SOURCES) | set(MATH) | CALLS | {'range','loop','chain'}
         calls.update(n.name for n in tree.body if isinstance(n,ast.FunctionDef))
         stack = [(tree,0)]
         count = 0
@@ -278,17 +281,26 @@ def expand(plan, overrides, arity):
             d.line = getattr(node,'lineno',1)
             require(count<=6000 and depth<=36 and isinstance(node,ALLOWED),'语法不受支持或程序过于复杂。')
             if isinstance(node,ast.Call):
-                require(isinstance(node.func,ast.Name) and node.func.id in calls and not node.keywords,
-                        '只允许已定义的绘图和数学函数，使用位置参数。')
+                name = node.func.id if isinstance(node.func,ast.Name) else None
+                require(name in calls or (isinstance(node.func,ast.Attribute) and node.func.attr in METHODS),
+                        '只允许已定义的绘图和数学函数。')
+                keys = [k.arg for k in node.keywords]
+                require(not keys or (len(set(keys))==len(keys) and set(keys)<=KEYWORDS.get(
+                        name or node.func.attr,set())), '无效或重复的命名参数。')
             if isinstance(node,ast.Attribute):
-                require(node.attr in ('center','left','right','top','bottom','start','end'),'不允许此属性。')
+                require(node.attr in ATTRS,'不允许此属性。')
             stack.extend((c,depth+1) for c in ast.iter_child_nodes(node))
         d.block(tree.body,d.globals,True)
+        d.finish()
+        if d.solutions:
+            d = Features(overrides,arity,model or {},plan,d.solutions)
+            d.block(tree.body,d.globals,True)
+            d.finish()
     except SyntaxError as exc:
         raise ValueError(f'DSL 第 {exc.lineno} 行语法错误：{exc.msg}') from None
-    except (RecursionError,ArithmeticError,ValueError,TypeError) as exc:
+    except (RecursionError,ArithmeticError,ValueError,TypeError,IndexError,KeyError,AttributeError) as exc:
         raise ValueError(f'DSL 第 {d.line} 行：{exc}') from None
     # Inactive branches may need a different draft on the next parameter edit.
     refs = {n.value for n in ast.walk(tree) if isinstance(n,ast.Constant) and
             isinstance(n.value,str) and re.fullmatch('L[0-9]{1,3}',n.value)}
-    return dict(plan,params=d.params,ops=d.ops),d.used,refs
+    return dict(plan,params=d.params,ops=d.ops,features=d.history,checks=d.checks),d.used,refs

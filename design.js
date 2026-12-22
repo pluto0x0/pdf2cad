@@ -1,5 +1,5 @@
 // Only compact, optional measurements leave the client. Raw loops stay local.
-function designDraft(src){
+function designDraft(src,dsl=false){
  const drafts={}, hints={units:'纸面mm，相对图像左上角',loops:[],circles:[],texts:[],scale:work.suggestion||null};
  const f=x=>+x.toFixed(4);
  for(const [,closed,v] of work.exportShapes){
@@ -12,9 +12,37 @@ function designDraft(src){
   const [x,y,d]=point(i);hints.circles.push([x-src.x,y-src.y,d].map(f));
  }
  for(const [x,y,t] of D.texts)if(x>=src.x&&x<=src.x+src.w&&y>=src.y&&y<=src.y+src.h&&/[0-9]/.test(t)&&t.length<=36&&hints.texts.length<100)hints.texts.push([f(x-src.x),f(y-src.y),t]);
+ const references={};
+ if(dsl){
+  hints.dimensions=[];
+  for(const m of work.matches){
+   if(!Number.isFinite(m.target)||m.target<=0||!m.label||m.blocked||!m.pos||hints.dimensions.length>=100)continue;
+   const [x,y]=m.pos;
+   if(x<src.x||x>src.x+src.w||y<src.y||y>src.y+src.h)continue;
+   const id='D'+(hints.dimensions.length+1),text=m.label.slice(0,64);
+   references[id]=[m.target,text];
+   hints.dimensions.push([id,m.target,text,f(x-src.x),f(y-src.y)])
+  }
+  hints.circles.forEach((c,i)=>references['C'+(i+1)]=c);
+  hints.edges=[];
+  // Index endpoints relative to the selected image, independent of CAD scale.
+  for(const [,closed,v] of work.exportShapes){
+   if(hints.edges.length>=16)break;
+   for(let j=0;j<v.length-(closed?0:1)&&hints.edges.length<16;j++){
+    const [x,y,t]=v[j],[u,b]=v[(j+1)%v.length];
+    if(Math.hypot(u-x,b-y)<.4||(!t&&closed&&v.length>8))continue;
+    const id=(t?'A':'E')+(hints.edges.length+1);
+    if(t){
+     const k=(1-t*t)/(4*t),cx=(x+u)/2-(b-y)*k,cy=(y+b)/2+(u-x)*k;
+     references[id]=[cx-src.x,cy-src.y,Math.hypot(x-cx,y-cy),Math.atan2(y-cy,x-cx)*180/Math.PI,4*Math.atan(t)*180/Math.PI]
+    }else references[id]=[x-src.x,y-src.y,u-src.x,b-src.y];
+    hints.edges.push([id,...references[id].map(f)])
+   }
+  }
+ }
  const tolerances=(D.owners?.diameters||[]).filter(d=>d.tol&&work.ids.includes(d.i))
   .map(d=>[...D.circles[d.i].slice(0,2),d.target,d.tol]);
- return {drafts,hints,tolerances};
+ return {drafts,hints,tolerances,references};
 }
 // Draw the same 270-degree arc as the CAD writer, reflected for screen coordinates.
 function threadPath(x,y,d){
@@ -78,6 +106,7 @@ function designReport(solution){
   [...groups].map(([line,n])=>'<p>'+n+' 孔 · '+esc(line)+'</p>').join('')+
   (edited?note('复核记录仅对应初始参数。','warning'):'')+
   (review.findings||[]).map(t=>'<p>'+esc(t)+'</p>').join('')+
+  (m.plan.features?.length?'<details><summary>特征记录 · '+m.plan.features.length+' 项 · '+m.plan.checks.length+' 项校验通过</summary><pre style="white-space:pre-wrap">'+esc(m.plan.features.map(f=>'L'+f.line+'  '+(f.name?f.name+' = ':'')+f.tool+'  ·  视图 '+f.view).join('\n'))+'</pre></details>':'')+
   (m.plan.program?'<details><summary>查看 Python 风格 DSL 源码</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.plan.program)+'</pre></details>':'')+
   '<details><summary>查看绘图指令与参数依据</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+
   esc(m.plan.ops.map(o=>o.tool+'  '+o.args.join('  ')).join('\n')+'\n\n'+m.plan.params.map(p=>p.key+' · '+p.name+' '+p.value+'  '+p.evidence).join('\n'))+'</pre></details></div>'
@@ -115,7 +144,7 @@ async function launchDesign(){
   if(!res.ok||!models.models?.length)throw Error(models.error||'没有可用的绘图模型');
   modelNames=models.names||{};aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
   const src=await sourceImage();if(!valid())return;
-  const {x,y,w,h}=src,original=designImage(src),{drafts,hints,tolerances=[]}=withDraft?designDraft(src):{drafts:{},hints:null};
+  const {x,y,w,h}=src,original=designImage(src),{drafts,hints,tolerances=[],references={}}=withDraft?designDraft(src,dsl):{drafts:{},hints:null};
   async function request(phase,previous,error,preview){
    const images=preview?[original,preview]:[original];
    const r=await fetch('/design',{method:'POST',headers:accountHeaders(),signal,
@@ -128,7 +157,7 @@ async function launchDesign(){
   function solve(plan){
    if(!valid())throw Error('已取消');
    quickStatus(job,'本机求解 · libslvs','检查轮廓、阵列、尺寸和选区边界');
-   return askSolver({model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances}}).then(r=>checkDesignAreas(r,page.areas))
+   return askSolver({model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances,references}}).then(r=>checkDesignAreas(r,page.areas))
   }
   quickStatus(job,'视觉重建 · 生成参数草图',job.model+' · '+(hints?'原图与矢量参考':'仅使用选区图像'));
   let plan=await request('plan'),result;
@@ -153,6 +182,13 @@ async function launchDesign(){
    }catch(e){review.state='保留初稿，待核实';review.findings.push(e.message)}
   }
   if(!valid())return;
+  if(dsl&&hints?.circles?.length&&hints.circles.length<120){
+   const count=result.holes.length;
+   if(count<hints.circles.length){
+    review.findings.push('原图含 '+hints.circles.length+' 个整圆候选，当前生成 '+count+' 个实体整圆。请核对孔位、构造圆和不同视图。');
+    if(review.state==='模型已比对')review.state='待核实'
+   }
+  }
   result.model.review=review;
   installGraph(result);st.skScale=result.model.plan.scale;st.noDims=false;
   st.quick={warning:true};setView(0);fit()

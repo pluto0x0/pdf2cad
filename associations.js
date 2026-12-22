@@ -355,7 +355,8 @@ function graphGraphic(){
    const places=Math.min(8,(raw[0]?.split('.')[1]||'').length);
    const t=v.toFixed(places);
    const tol=raw[1]?' ±'+raw[1]:Array.isArray(d)&&k==='D'?' '+d.join(' / '):'';
-   return (Number(t)===Number(raw[0])?t:dv(v))+tol
+   const extra=spec.at(-2);
+   return (extra?.prefix||'')+(Number(t)===Number(raw[0])?t:dv(v))+tol+(extra?.suffix||'')
   };
   k=k.replace('AUTO_','');
   if(k==='D'||k==='R'){

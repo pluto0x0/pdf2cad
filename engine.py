@@ -262,7 +262,7 @@ def create_dxf(data):
    if k=='AUTO_M':
     i,loc,major,text=spec[1:]
     if i not in threaded or number(major)!=threaded[i]['major'] or not re.fullmatch(
-       r'(?:[1-9][0-9]{0,2}-)?M[0-9]{1,3}(?:[.][0-9]{1,6})?(?:×[0-9](?:[.][0-9]{1,6})?)?',text):
+       r'(?:[1-9][0-9]{0,2}-)?M[0-9]{1,3}(?:[.][0-9]{1,6})?(?:×[0-9](?:[.][0-9]{1,6})?)?(?: DEPTH [0-9]{1,6}(?:[.][0-9]{1,7})?)?',text):
      raise ValueError('公制螺纹标注无效。')
     # Dimension the nominal diameter, not the smaller physical circle.
     dim=m.add_diameter_dim(center=centers[i][0],radius=major/2,location=to(loc),
@@ -320,7 +320,13 @@ def create_dxf(data):
     if abs(round(measure,places)-float(vals[0]))<1e-8:dim['dimdec']=places
     if len(vals)==2:
      dim.set_tolerance(upper=number(float(vals[1])),dec=min(8,len(vals[1].partition('.')[2])),hfactor=.78,leading_zeros=True)
-    if k=='D' and len(spec)==5:
+    if isinstance(spec[-2],dict):
+     prefix=spec[-2].get('prefix','')
+     suffix=spec[-2].get('suffix','')
+     if not (re.fullmatch(r'(?:(?:[1-4]-)?C)?',prefix) and re.fullmatch(r'(?: DEPTH [0-9.]{1,14}|×[0-9.]{1,14}°)?',suffix)):
+      raise ValueError('尺寸前后缀无效。')
+     dim.dimension.dxf.text=prefix+'<>'+suffix
+    elif k=='D' and len(spec)==5:
      offsets=spec[3]
      if not isinstance(offsets,list) or len(offsets)!=2 or not all(isinstance(x,str) and re.fullmatch(r'[+-]0[.]\d{1,5}',x) for x in offsets):
       raise ValueError('孔径上下偏差格式有误。')
