@@ -96,5 +96,27 @@ const models=slug=>({models:[slug],names:{[slug]:'Model '+slug}});
  await flush();
  assert.equal(run('aiNetwork'),'current failure');
  assert.equal(run('aiModel'),'gpt-6.2-sol');
+ // Only the active session can publish a diagnostic report, even when the
+ // previous check completes after the user has changed accounts.
+ Object.assign(env,{setTimeout,clearTimeout,step:0});
+ run('paintDiagnostic=()=>{}');
+ select('plan','i');
+ const testing=env.testGPT();
+ assert.equal(requests[11].url,'/diagnostics');
+ assert.equal(requests[11].session,'i');
+ await env.testGPT();
+ assert.equal(requests.length,12);
+ select('local','j');
+ requests[11].finish({ok:true,duration:100,summary:'ok',report:'previous account'});
+ await testing;
+ assert.equal(run('diagnosticResult'),null);
+ const retry=env.testGPT();
+ requests[12].finish({ok:false,duration:50,summary:'401',report:'local error'});
+ await retry;
+ assert.equal(run('diagnosticResult.report'),'local error');
+ select('off','k');
+ await env.testGPT();
+ assert.equal(requests.length,13);
+ assert.equal(run('diagnosticResult'),null);
  console.log('Account switch OK: stale errors, late success, retry and session refresh');
 })().catch(e=>{console.error(e);process.exitCode=1});

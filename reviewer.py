@@ -2,6 +2,7 @@
 import json, re, urllib.request as http, urllib.error, socket, base64, struct
 from pathlib import Path
 import os
+from diagnostics import open_request
 
 BASE = 'http://127.0.0.1:8317/v1'
 DEFAULT = 'gpt-6.2-sol'
@@ -20,7 +21,7 @@ def call(path, body=None):
     try:
         data = None if body is None else json.dumps(body,allow_nan=False).encode()
         request = http.Request(BASE+path, data, {'Authorization':'Bearer '+key,'Content-Type':'application/json'})
-        with client.open(request, timeout=100 if data else 5) as res:
+        with open_request(client, request, timeout=100 if data else 5) as res:
             return json.loads(res.read(1024*1024))
     except urllib.error.HTTPError as e:
         msg = {401:'密钥无效',403:'没有访问权限',429:'请求频繁，请稍后重试',400:'请换用支持图像与结构化输出的模型'}.get(e.code,'请稍后重试或切换模型')

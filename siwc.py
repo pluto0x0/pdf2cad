@@ -13,6 +13,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 import uuid
 
 import jwt
+from diagnostics import DiagnosticHTTPSHandler, open_request, stream_event
 
 ISSUER = 'https://auth.openai.com'
 RESOURCE = 'https://api.openai.com/v1'
@@ -30,7 +31,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-opener = build_opener(NoRedirect())
+opener = build_opener(NoRedirect(), DiagnosticHTTPSHandler())
 
 
 class RemoteError(ValueError):
@@ -63,6 +64,7 @@ def stream_text(stream):
             break
         event = json.loads(raw)
         kind = event.get('type')
+        stream_event(kind)
         response = event.get('response') or {}
         if kind == 'response.completed' and response.get('status') == 'completed':
             return ''.join(part['text'] for item in response['output'] if item['type'] == 'message'
@@ -85,7 +87,7 @@ def request(url, *, form=None, bearer=None, body=None, revoke=False):
         headers['Accept'] = 'text/event-stream'
         data = json.dumps(body, allow_nan=False).encode()
     try:
-        with opener.open(Request(url, data, headers), timeout=105 if body else 12) as res:
+        with open_request(opener, Request(url, data, headers), timeout=105 if body else 12) as res:
             if revoke:
                 return res.status == 200
             if body:
@@ -308,15 +310,16 @@ class Accounts:
                     raise ValueError('当前账户未授权使用 ChatGPT 套餐。')
             return a['access_token']
 
-    def models(self, session):
+    def models(self, session, *, refresh=False):
         with self.lock:
             token = self.token(session)
-            if time.monotonic() >= self.cache_until:
+            if refresh or time.monotonic() >= self.cache_until:
                 raw = request(RESOURCE + '/models', bearer=token)
-                self.catalog = {m['slug']: m.get('display_name') or m['slug'] for m in raw.get('models', [])
+                catalog = {m['slug']: m.get('display_name') or m['slug'] for m in raw.get('models', [])
                                 if m.get('visibility') == 'list' and m.get('slug')}
-                if not self.catalog:
+                if not catalog:
                     raise ValueError('当前 ChatGPT 账户没有可用的审查模型。')
+                self.catalog = catalog
                 self.cache_until = time.monotonic() + 90
             return self.catalog.copy()
 

@@ -1,4 +1,4 @@
-# CADFlow 2.1 · 视觉重建与项目管理
+# CADFlow 2.1.1 · 视觉重建与项目管理
 
 由视觉模型根据图纸生成二维参数草图。支持矢量 PDF、扫描 PDF、PNG 和 JPEG。启用 AI 时默认走视觉重建。Windows 桌面版保存成功后，点击「打开文件」使用系统默认应用，或点击「打开所在目录」在资源管理器中选中导出的文件。浏览器版通过浏览器下载列表管理文件。
 
@@ -41,6 +41,10 @@ DXF 和 DWG 默认输出 AutoCAD 2007（AC1021）。在首页「进阶设置」�
 - 后端通过 `http://127.0.0.1:8732/auth/callback` 接收 OAuth 回调。Windows DPAPI 加密的账户记录保存在 `%LOCALAPPDATA%\CADFlow\accounts.dpapi`。退出时尝试撤销会话并清除本机令牌，保留注册映射用于重新登录。不要分发此文件。
 - 也可将 `config.example.json` 复制为 `config.local.json`，配置本机 OpenAI 兼容接口的密钥，选择「本机 API」。两种审查来源互相独立。
 - 在 Windows 上运行 `.\.venv\Scripts\python.exe -B -m unittest test_siwc` 可离线验证授权流程。登录按钮使用 [OpenAI 提供的品牌图标](https://developers.openai.com/assets/siwc/sign-in-buttons/chatgpt-logo-white.svg)。
+
+## GPT 网络诊断
+
+点击右上角「ChatGPT 套餐」或「本机 API」，选择「测试 GPT 输出」。应用会重新获取模型列表，通过当前服务发送一条简短文本请求，并校验完整的结构化输出。测试可能消耗少量额度，不发送图纸，不自动切换账户或服务。成功和失败时都可以点击「复制诊断报告」。
 
 ## 1.x 矢量模式的批量审图
 

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 import json,sys,webbrowser,urllib.request,subprocess,threading
 import sqlite3
 from projects import Projects
+from diagnostics import diagnose
 from updates import Updates, VERSION
 from reviewer import models, review
 from designer import request_plan
@@ -19,6 +20,7 @@ redirects={}
 updates=Updates()
 slots=threading.BoundedSemaphore(3)
 review_slots=threading.BoundedSemaphore(3)
+diagnostic_slot=threading.BoundedSemaphore(1)
 def solve(payload):
  if not isinstance(payload,dict):raise ValueError('无效草图。')
  raw=json.dumps(payload,allow_nan=False).encode()
@@ -95,7 +97,8 @@ class Handler(BaseHTTPRequestHandler):
   self.reply((ROOT/name).read_bytes(),200,'text/html; charset=utf-8' if name.endswith('.html') else 'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
  def do_POST(self):
   if not self.valid() or self.headers.get('Origin')!='http://'+self.headers['Host'] or self.headers.get('X-CADFlow')!='1':return self.msg('请从本机工作台发起操作。',403)
-  pool=review_slots if urlsplit(self.path).path in ('/design','/review') else slots
+  route=urlsplit(self.path).path
+  pool=diagnostic_slot if route=='/diagnostics' else review_slots if route in ('/design','/review') else slots
   if not pool.acquire(timeout=30 if pool is review_slots else 3):return self.msg('任务繁忙，请稍后重试。',429)
   try:
    self.connection.settimeout(120)
@@ -103,6 +106,7 @@ class Handler(BaseHTTPRequestHandler):
    size=int(self.headers.get('Content-Length','0'))
    if not 0<size<=60*1024**2:return self.msg('文件为空或超过 60 MB。')
    if url.path in ('/design','/review') and size>20*1024**2:return self.msg('图片过大，请先框选一个视图。')
+   if route=='/diagnostics' and size>1024:return self.msg('测试参数过长。')
    raw=self.rfile.read(size)
    if len(raw)!=size:raise ValueError('文件未完整接收。')
    if url.path=='/projects':
@@ -123,6 +127,11 @@ class Handler(BaseHTTPRequestHandler):
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
      return self.msg('无法检查更新。请检查网络或稍后重试。',503)
     return self.reply(json.dumps(state).encode())
+   if url.path=='/diagnostics':
+    body=json.loads(raw)
+    if not isinstance(body,dict) or not isinstance(body.get('model'),str):return self.msg('测试参数无效。')
+    result=diagnose(accounts,self.headers.get('X-CADFlow-Session'),body['model'])
+    return self.reply(json.dumps(result).encode())
    if url.path=='/account':return self.account(raw)
    if url.path=='/design':
     return self.reply(json.dumps(request_plan(json.loads(raw),accounts,self.headers.get('X-CADFlow-Session'))).encode())

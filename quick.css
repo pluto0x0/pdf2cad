@@ -126,3 +126,15 @@ header .file{min-width:0}header #filename{min-width:0}header .brand{flex:none}
 .releaseProgress progress{flex:1;min-width:0;accent-color:#2159dc}
 .releaseBox .releaseError{color:#a33122}
 @media(max-width:580px){footer .extra,footer #pos{display:none}}
+
+#diagnosticPanel{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:15px;margin-top:3px}
+#diagnosticPanel h3{margin:0}
+#diagnosticPanel p{font-size:12px;line-height:1.65}
+#testGPT{color:#2056bf;background:#f3f7ff;border-color:#cadbf9}
+#testGPT:enabled:hover{background:#e6f0ff}
+#diagnosisSummary{padding:9px 11px;border-radius:7px;line-height:1.65;color:#305696;background:#eef4ff}
+#diagnosisSummary:empty{display:none}
+#diagnosisSummary.diagnosisOK{background:#eaf8f3;color:#08725d}
+#diagnosisSummary.diagnosisError{background:#fff4e7;color:#974907}
+#diagnosticPanel summary{color:var(--blue);cursor:pointer;font-size:12px}
+#diagnosticPanel textarea{box-sizing:border-box;margin-top:8px;width:100%;height:175px;padding:10px;font:12px/1.65 var(--mono);background:#f7f9fd;border:1px solid #dae3f0;border-radius:6px;color:#314968;word-break:break-word;resize:vertical}

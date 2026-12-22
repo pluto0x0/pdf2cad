@@ -37,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PYTHONUTF8 = "1"
-          .\build\venv\Scripts\python.exe -B -m unittest test_updates test_siwc test_dwg test_design test_projects
+          .\build\venv\Scripts\python.exe -B -m unittest test_updates test_siwc test_dwg test_design test_projects test_diagnostics
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test_updates.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -75,13 +75,11 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --strict -c SHA256SUMS.txt
-          notes="### 项目管理与粘贴导入"
+          notes="### GPT 输出测试与网络诊断"
           notes+=$'\n\n'
-          notes+="左侧历史栏支持搜索、切换、重命名和删除项目。原图副本、选区、编辑和求解结果自动保存在本机。点击「新建会话」返回起始页，按 Ctrl + V 即可粘贴截图或复制的图纸。"
+          notes+="在右上角「ChatGPT 套餐」或「本机 API」中点击「测试 GPT 输出」。应用会重新获取可用模型，并发送一条简短文本请求，检查是否能收到完整的结构化结果。测试可能消耗少量额度，不发送图纸。"
           notes+=$'\n\n'
-          notes+="### 螺纹孔与尺寸标注"
-          notes+=$'\n\n'
-          notes+="视觉模型识别公制螺纹孔和阵列，本机按规格绘制内圈、270° 外弧和 M 标注。预览、DXF 和 DWG 中生成的标注统一使用洋红色。旧工程中的普通圆不会自动改成螺纹孔，需要重新导入原图进行视觉重建。加工前请核对关键尺寸和公差。"
+          notes+="测试后可查看详情，点击「复制诊断报告」分享排查信息。报告包含授权状态、接口、模型、网络耗时、HTTP 状态和失败建议，不包含邮箱、令牌、密钥、原始响应或工程内容。测试通过仅表示短文本请求可用。"
           notes+=$'\n\n'
           notes+="### 安装与更新"
           notes+=$'\n\n'
