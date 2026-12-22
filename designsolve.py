@@ -78,14 +78,19 @@ def stretch(v,w,h):
 def solve_design(req):
     model=req['model']
     plan=model['plan']
+    used=set()
+    dsl='program' in plan
+    if dsl:
+        from cad_dsl import expand
+        plan,used,refs=expand(plan,req.get('values',{}),ARITY)
     scale=number(plan['scale'])
     fx,fy,fw,fh=[number(v)*scale for v in model['frame']]
     height=number(model['height'])*scale
     require(0<scale<=10000 and min(fw,fh)>0 and 0<height<1e7 and min(fx,fy)>=0 and fy+fh<=height+.001,'倍率或选区异常。')
     require(isinstance(plan['title'],str) and len(plan['title'])<=160)
-    require(len(plan['params'])<=80 and 1<=len(plan['ops'])<=140,'绘图指令数量超限。')
+    require(len(plan['params'])<=80 and 1<=len(plan['ops'])<=(500 if dsl else 140),'绘图指令数量超限。')
     require(isinstance(plan['warnings'],list) and all(isinstance(x,str) for x in plan['warnings']))
-    values={};fields=[];used=set()
+    values={};fields=[]
     for row in plan['params']:
         k=row['key']
         require(isinstance(k,str) and re.fullmatch('[A-Z][A-Z0-9]{0,15}',k) and k not in values,'参数名重复或无效。')
@@ -322,6 +327,10 @@ def solve_design(req):
             tol=matches[0]
             if all(isinstance(t,str) and re.fullmatch(r'[+-]0[.]\d{1,5}',t) for t in tol) and float(tol[0])>float(tol[1]):
                 spec.insert(3,tol)
+    if dsl:
+        for key in refs:
+            if key in model['drafts']:
+                drafts[key]=model['drafts'][key]
     if drafts:notes.append('草稿细节为矢量实测，未按标注逐段约束。')
     unused=[p[1] for p in fields if p[0] not in used]
     if unused:notes.append('未驱动几何的参考参数：'+'、'.join(unused))

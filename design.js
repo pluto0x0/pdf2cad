@@ -78,6 +78,7 @@ function designReport(solution){
   [...groups].map(([line,n])=>'<p>'+n+' 孔 · '+esc(line)+'</p>').join('')+
   (edited?note('复核记录仅对应初始参数。','warning'):'')+
   (review.findings||[]).map(t=>'<p>'+esc(t)+'</p>').join('')+
+  (m.plan.program?'<details><summary>查看 Python 风格 DSL 源码</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.plan.program)+'</pre></details>':'')+
   '<details><summary>查看绘图指令与参数依据</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+
   esc(m.plan.ops.map(o=>o.tool+'  '+o.args.join('  ')).join('\n')+'\n\n'+m.plan.params.map(p=>p.key+' · '+p.name+' '+p.value+'  '+p.evidence).join('\n'))+'</pre></details></div>'
 }
@@ -105,7 +106,7 @@ async function launchDesign(){
  const page=st,job=quickJob={page,controller:new AbortController(),canSkip:true};
  if(!activeSketch())setView(1);
  const valid=()=>quickJob===job&&page===st,signal=job.controller.signal;
- const check=preferences.check,withDraft=preferences.draft&&!D.raster;
+ const dsl=!!preferences.dsl,check=preferences.check,withDraft=preferences.draft&&!D.raster;
  st.quick={};st.reviewError='';
  quickStatus(job,'视觉重建 · 读取图纸','正在连接 '+aiDestination());
  try{
@@ -118,7 +119,7 @@ async function launchDesign(){
   async function request(phase,previous,error,preview){
    const images=preview?[original,preview]:[original];
    const r=await fetch('/design',{method:'POST',headers:accountHeaders(),signal,
-    body:JSON.stringify({model:job.model,phase,paper:{w,h},images,hints,previous,error})});
+    body:JSON.stringify({model:job.model,phase,dsl,paper:{w,h},images,hints,previous,error})});
    const data=await r.json();
    if(!r.ok)throw Error(data.error||'无法读取绘图方案。');
    if(!valid())throw Error('已取消');

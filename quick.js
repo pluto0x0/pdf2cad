@@ -1,6 +1,6 @@
 'use strict';
 // The simple and advanced views share the same per-page editing state.
-const preferences={auto:true,ai:true,design:true,draft:true,check:true,cadVersion:'R2007'};
+const preferences={auto:true,ai:true,design:true,dsl:false,draft:true,check:true,cadVersion:'R2007'};
 const cadVersions=['R2007','R2010','R2013'];
 function cadVersionSelector(settings=false){
  const attrs=settings?'id="prefCadVersion"':'data-cad-version onchange="setCadVersion(this.value)"';
@@ -44,21 +44,21 @@ function quickHelp(){
  modal('使用说明','<h3>上传与下载</h3><p>选择或拖入 PDF、PNG 或 JPEG，也可在起始页按 Ctrl + V 粘贴截图或文件。项目自动保存在本机，点击「新建会话」返回起始页，左侧历史项目可继续编辑、重命名或删除。开启 AI 后默认由视觉模型根据图像生成参数草图，矢量仅供参考。扫描件和图片需要启用 AI。拖动矩形或自由路径，可多次添加区域。仅保留完全在选区并集内的图元，请一并选中所需标注。也可直接保留整页。确认后工作台按页提取几何和标注，自动校准比例、复核尺寸并求解。处理完成后下载 DXF 或 DWG。可用滚轮缩放、拖动画布，或对比原图。</p><h3>自动审查</h3><p>默认将选定范围内的图像、局部图和候选信息发给所选审查服务。自动采纳通过校验的修改。可疑尺寸保留原关联或仅供参考，使用前请核对。可在进阶设置中关闭 AI。</p><h3>进阶面板</h3><p>打开原有七步工作台，可核对或撤销审查建议、裁切、校准、重算约束。在「标注与导出」中可选择 DXF / DWG 格式，默认兼容 AutoCAD 2007。要保留参数联动，请另存工程 JSON。</p><br><button class="btn fill" onclick="quickSettings()">转换设置</button>')
 }
 function quickSettings(){
- modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>确认范围后自动处理并显示预览</label><p>关闭后确认范围即可进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>使用 AI 处理图纸</label><p>将选定范围内的图像（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><label class="option"><input type="checkbox" id="useDesign" '+(preferences.design?'checked':'')+'>由视觉模型重建参数草图</label><p>关闭后使用 1.x 矢量修复与 AI 审查。扫描件与图片需要视觉重建。</p><label class="option"><input type="checkbox" id="useDraft" '+(preferences.draft?'checked':'')+'>提供矢量测量值与可选轮廓</label><label class="option"><input type="checkbox" id="useCheck" '+(preferences.check?'checked':'')+'>求解后发送重建图，自动复核并尝试修订</label><p>以上设置在确认新选区或打开新页时生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
+ modal('进阶设置','<div class="qsettings"><h3>打开新图纸时</h3><label class="option"><input type="checkbox" id="autoStart" '+(preferences.auto?'checked':'')+'>确认范围后自动处理并显示预览</label><p>关闭后确认范围即可进入七步工作台，可先裁剪、设置比例和选择模型，再手动审查、求解。</p><label class="option"><input type="checkbox" id="autoAI" '+(preferences.ai?'checked':'')+'>使用 AI 处理图纸</label><p>将选定范围内的图像（含隐藏图层）、局部图和候选信息发送至所选服务。关闭后使用本地几何算法与 libslvs。</p><label class="option"><input type="checkbox" id="useDesign" '+(preferences.design?'checked':'')+'>由视觉模型重建参数草图</label><p>关闭后使用 1.x 矢量修复与 AI 审查。扫描件与图片需要视觉重建。</p><label class="option"><input type="checkbox" id="useDsl" '+(preferences.dsl?'checked':'')+'>使用 Python 风格绘图 DSL（实验）</label><p>可用循环和组合特征生成阵列。关闭后使用原版 JSON 指令。</p><label class="option"><input type="checkbox" id="useDraft" '+(preferences.draft?'checked':'')+'>提供矢量测量值与可选轮廓</label><label class="option"><input type="checkbox" id="useCheck" '+(preferences.check?'checked':'')+'>求解后发送重建图，自动复核并尝试修订</label><p>以上设置在确认新选区或打开新页时生效。</p><p><button class="link" onclick="accountMenu()">审查账户 · '+esc(aiDestination())+' ›</button></p>'+cadVersionSelector(true)+'<p>适用于当前和后续图纸。重新启动后默认为 AutoCAD 2007。</p><button class="btn blue fill" id="prefSave">完成</button></div>');
  const sync=()=>{
   $('autoAI').disabled=!$('autoStart').checked;
   $('useDesign').disabled=$('autoAI').disabled||!$('autoAI').checked;
-  $('useDraft').disabled=$('useCheck').disabled=$('useDesign').disabled||!$('useDesign').checked
+  $('useDsl').disabled=$('useDraft').disabled=$('useCheck').disabled=$('useDesign').disabled||!$('useDesign').checked
  };
  for(const id of ['autoStart','autoAI','useDesign'])$(id).onchange=sync;sync();
  $('prefSave').onclick=()=>{
-  preferences.design=$('useDesign').checked;preferences.draft=$('useDraft').checked;preferences.check=$('useCheck').checked;
+  preferences.dsl=$('useDsl').checked;preferences.design=$('useDesign').checked;preferences.draft=$('useDraft').checked;preferences.check=$('useCheck').checked;
   preferences.auto=$('autoStart').checked;preferences.ai=$('autoAI').checked;setCadVersion($('prefCadVersion').value);$('dialog').close();
   if(!D)welcomeCaption();else panel()
  }
 }
 function welcomeCaption(){
- $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?(preferences.design?'视觉重建 · ':'矢量修复 · ')+'确认后选区图像将发送至 '+aiDestination():'仅本机处理 · 矢量 PDF 可用，图片需开启 AI'):'手动模式 · 确认范围后进入进阶面板';
+ $('autoCaption').textContent=preferences.auto?(preferences.ai&&aiEnabled()?(preferences.design?(preferences.dsl?'视觉重建 DSL · ':'视觉重建 · '):'矢量修复 · ')+'确认后选区图像将发送至 '+aiDestination():'仅本机处理 · 矢量 PDF 可用，图片需开启 AI'):'手动模式 · 确认范围后进入进阶面板';
  $('status').textContent=preferences.auto?'自动转换':'手动处理'
 }
 function initQuick(){

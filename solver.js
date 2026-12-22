@@ -7,6 +7,11 @@ function activeSketch(){return !!st?.solution&&!st.suspend&&st.stamp===sketchSta
 function projectData(){
  const {model,values}=st.solution;
  const saved=model.kind==='graph'&&!D.project?{...model,rows:model.rows.map(r=>({...r,review:bindingReviewState(r.key)}))}:model;
+ // A cached expansion is only valid for the current parameter values.
+ if(saved.kind==='design'&&saved.plan.program){
+  const {ops,params,...plan}=saved.plan;
+  return {format:'cadflow.slvs/1',scale:st.skScale,model:{...saved,plan},values}
+ }
  return {format:'cadflow.slvs/1',scale:st.skScale,model:saved,values}
 }
 function prepareInput(scale){
