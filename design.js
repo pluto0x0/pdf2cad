@@ -92,6 +92,16 @@ function designPreview(src,solution){
  }
  return c.toDataURL()
 }
+function auditReport(audit){
+ if(!audit)return '';
+ const lists=['probes','risks','hints','rewrites'];
+ if(!lists.every(k=>Array.isArray(audit[k])&&audit[k].every(v=>typeof v==='string')))return '';
+ const {probes,risks,hints,rewrites}=audit;
+ if(!lists.some(k=>audit[k].length))return '';
+ const summary=probes.length?'逐项增加 2% 试算 '+probes.join('、')+'。原尺寸保持不变。':'';
+ return '<details'+(risks.length?' open':'')+'><summary>本机检查 · '+probes.length+' 项试算 · '+risks.length+' 项待核实</summary>'+
+  [summary,...risks,...hints,...rewrites].filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join('')+'</details>'
+}
 function designReport(solution){
  const m=solution.model;
  if(m.kind!=='design')return '';
@@ -105,6 +115,7 @@ function designReport(solution){
   ' · '+m.plan.ops.length+' 条指令 · '+Object.keys(m.drafts).length+' 条参考轮廓</div>'+
   [...groups].map(([line,n])=>'<p>'+n+' 孔 · '+esc(line)+'</p>').join('')+
   (edited?note('复核记录仅对应初始参数。','warning'):'')+
+  auditReport(review.audit)+
   (review.findings||[]).map(t=>'<p>'+esc(t)+'</p>').join('')+
   (m.plan.features?.length?'<details><summary>特征记录 · '+m.plan.features.length+' 项 · '+m.plan.checks.length+' 项校验通过</summary><pre style="white-space:pre-wrap">'+esc(m.plan.features.map(f=>'L'+f.line+'  '+(f.name?f.name+' = ':'')+f.tool+'  ·  视图 '+f.view).join('\n'))+'</pre></details>':'')+
   (m.plan.program?'<details><summary>查看 Python 风格 DSL 源码</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.plan.program)+'</pre></details>':'')+
@@ -112,6 +123,16 @@ function designReport(solution){
   esc(m.plan.ops.map(o=>o.tool+'  '+o.args.join('  ')).join('\n')+'\n\n'+m.plan.params.map(p=>p.key+' · '+p.name+' '+p.value+'  '+p.evidence).join('\n'))+'</pre></details></div>'
 }
 function retainDesign(before,after){
+ if(before.audit&&after.audit){
+  if(after.audit.risks.some(s=>!before.audit.risks.includes(s)))return false;
+  // A nominally identical double circle can lose its depth or angle on revision.
+  const details=s=>s.model.plan.ops.filter(o=>o.detail).map(o=>JSON.stringify(o.detail));
+  const kept=details(after);
+  for(const d of details(before)){
+   const i=kept.indexOf(d);if(i<0)return false;
+   kept.splice(i,1)
+  }
+ }
  // A new projection inferred from a side callout can duplicate threaded holes.
  const views=s=>s.model.plan.ops.filter(o=>o.tool==='view').length;
  if(views(after)>views(before)&&(after.output?.threads?.length||0)>(before.output?.threads?.length||0))return false;
@@ -145,10 +166,10 @@ async function launchDesign(){
   modelNames=models.names||{};aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
   const src=await sourceImage();if(!valid())return;
   const {x,y,w,h}=src,original=designImage(src),{drafts,hints,tolerances=[],references={}}=withDraft?designDraft(src,dsl):{drafts:{},hints:null};
-  async function request(phase,previous,error,preview){
+  async function request(phase,previous,error,preview,audit){
    const images=preview?[original,preview]:[original];
    const r=await fetch('/design',{method:'POST',headers:accountHeaders(),signal,
-    body:JSON.stringify({model:job.model,phase,dsl,paper:{w,h},images,hints,previous,error})});
+    body:JSON.stringify({model:job.model,phase,dsl,paper:{w,h},images,hints,previous,error,audit})});
    const data=await r.json();
    if(!r.ok)throw Error(data.error||'无法读取绘图方案。');
    if(!valid())throw Error('已取消');
@@ -157,7 +178,7 @@ async function launchDesign(){
   function solve(plan){
    if(!valid())throw Error('已取消');
    quickStatus(job,'本机求解 · libslvs','检查轮廓、阵列、尺寸和选区边界');
-   return askSolver({model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances,references}}).then(r=>checkDesignAreas(r,page.areas))
+   return askSolver({audit:dsl,model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances,references}}).then(r=>checkDesignAreas(r,page.areas))
   }
   quickStatus(job,'视觉重建 · 生成参数草图',job.model+' · '+(hints?'原图与矢量参考':'仅使用选区图像'));
   let plan=await request('plan'),result;
@@ -171,17 +192,22 @@ async function launchDesign(){
   if(check){
    quickStatus(job,'视觉复核 · 对照原图','核对视图、孔位和标注，保留通过本机校验的草图');
    try{
-    const r=await request('check',plan,null,designPreview(src,result));
+    if(dsl)plan={...plan,program:result.model.plan.program};
+    const r=await request('check',plan,null,designPreview(src,result),result.audit);
     review.findings=r.findings;
     review.state=r.verdict==='pass'?'模型已比对':'待核实';
     if(r.verdict==='revise'&&r.replacement){
      const revised=await solve(r.replacement);
      if(retainDesign(result,revised)){result=revised;review.state='已修订，待核实'}
-     else review.findings.push('修订可能新增视图或遗漏尺寸及特征，已保留初稿。')
+     else review.findings.push('修订可能遗漏尺寸、特征或引入新的联动风险，已保留初稿。')
     }
    }catch(e){review.state='保留初稿，待核实';review.findings.push(e.message)}
   }
   if(!valid())return;
+  if(result.audit){
+   review.audit=result.audit;
+   if(result.audit.risks.length&&review.state==='模型已比对')review.state='待核实'
+  }
   if(dsl&&hints?.circles?.length&&hints.circles.length<120){
    const count=result.holes.length;
    if(count<hints.circles.length){

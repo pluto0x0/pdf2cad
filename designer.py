@@ -65,32 +65,46 @@ dimX x1,y1,x2,y2,尺寸线y 或 dimY x1,y1,x2,y2,尺寸线x。用于定位孔距
 
 GUIDE = (INTRO + PARAMETERS + RULES + EXPRESSIONS + ORIGIN +
          "工具及严格参数顺序如下，逗号分隔不同的字符串参数，不要加单位、标签或额外参数。\n" + TOOLS_GUIDE)
-DSL = INTRO + RULES + """
-program 只输出精简的 Python 子集源码字符串，用换行分隔，不加 Markdown。单位 mm，坐标向右向下。先声明图纸重要尺寸，再使用参数名运算绘图。例：
-W=dim(100,"总宽","100±0.1")
-D=dim(5,"孔径","4-Ø5")
-view(20,20)
-plate=box(0,0,W,60)
-for x in (10,W-10):
-    for y in (10,50):
-        hole=circle(x,y,D)
-dimX(plate.left,hole.center,70)
-顶层尺寸声明 KEY=dim(正数常量,"中文名","原文证据") 表示 printed，保留公差孔数。推导用 derived、矢量实测用 meas、估计用 est，签名同 dim，不得伪造标注。KEY 为大写字母开头最多16位大写字母数字。一般临时变量可直接赋表达式。支持 + - * / // %、sin/cos(角度)、abs/sqrt/min/max、元组解包、for i in range(N)、for x,y in [(1,2),(3,4)]、if i%2==0:、else:、def f(x,y): 组合绘图（无返回值）。未说明的工具仅用位置参数，禁止导入、索引、递归和其他 Python 语法。重复特征优先 grid/polar，再用循环或函数，不逐孔抄坐标。最多300次/循环。避免冗长注释。
-工具全部用函数调用。box 可省略尾部零值，单半径表示四角。thread 系列可省略末尾 P,B。reuse("L1")、profile("L2",W,H) 必须带引号。loop/chain 可传多个 (x,y) 或 (x,y,扫角) 元组。box/slot/circle/threadHole 的 .center/.left/.right/.top/.bottom 和 line 的 .start/.end 仅为点，可用于 dimX(点,点,尺寸线y) 或 dimY(点,点,尺寸线x)。
-带圆头的弧槽必须核实端部圆心角度，切点不是圆心。角度或异形细节不确定时优先 reuse 对应轮廓并保留标注参数作为参考。螺纹工具 D、P、B 传直接参数名或 0。
-""" + ORIGIN + "工具及位置参数如下（名称后依次为参数，调用用圆括号）：\n" + TOOLS_GUIDE.replace(
-    '例：仅标 M5 时 ["X","Y","MAJOR","0","0"]，MAJOR=5。', '仅标 M5 时用 threadHole(x,y,M)，M=5。')
+PLATE_EXAMPLE = """W=dim(180,"板宽","180±0.1")
+H=dim(100,"板高")
+C=dim(2,"四角倒角","4-C2")
+PX=dim(60,"列距")
+PY=dim(40,"行距")
+D=dim(8,"通径","6-Ø8")
+CB=dim(14,"沉孔直径")
+Z=dim(11,"沉孔深度")
+view(15,20)
+p=box(W,H)
+chamfer(p.corners,d=C)
+a=grid(center=p.center,size=(3,2),pitch=(PX,PY))
+counterbore(a,D,CB,depth=Z)
+check.count(a,6)
+check.closed(p)"""
+RING_EXAMPLE = """OD=dim(140,"外径")
+PCD=dim(110,"分度圆直径")
+N=dim(8,"孔数","8-M5 EQS")
+M=dim(5,"螺纹公称直径","8-M5 EQS")
+view(50,50)
+rim=circle((0,0),OD)
+row=polar(rim.center,PCD,N,-90)
+thread_hole(row,M)
+check.count(row,N)"""
 
-
+DSL = INTRO + RULES + ORIGIN + """
+program 输出紧凑 Python 子集源码，不加 Markdown。毫米，向右向下为正，角度右0下90。按设计基准建模，先选加工特征，再选阵列，再用锚点定位，最后才用基本图元和独立坐标。图上明确的边距、中心、对称、同轴关系要在改尺寸后仍成立。只在有依据时建立关系，禁止因数值相等强行绑定。标注和几何共用参数和锚点。以下是两个独立示例，勿照搬数值或增添图上没有的特征。
+""" + PLATE_EXAMPLE + "\n\n" + RING_EXAMPLE + """
+参数在顶层声明，名为大写字母开头至多16位大写字母数字。hints.dimensions 行为 [编号,候选值,原文,纸面x,y]，核对图上对象、方向、数值后优先 W=dim("D1","总宽")。无候选用 dim(正数常量,"中文名","原文含公差孔数")。推导、实测、估计分别用 derived、meas、est 同签名，禁止伪造标注。由其他参数决定的量直接写表达式。
+矩形 p=box(W,H) 从(0,0)起，也可 box(W,H,center=点) 或 bottom_center=点。p.tl/tr/bl/br 为理论角，tm/bm/ml/mr 边中点，center 中心。用 p.bm.up(Y)、p.tm.down(Y)、p.tr+(-X,Y)、p.inset(E).corners、midpoint(a,b)、mirror(点,对称中心)、rotate(点,中心,角度) 定位，避免重算绝对坐标。沿边等距角孔用 hole(p.inset(E).corners,D)。直线有 .start/.mid/.end，圆与槽有 .center/.left/.right/.top/.bottom。只引用同一视图锚点。
+fillet(p.top_corners,r=R)、chamfer(p.bottom_corners,d=C) 适用简单矩形，可传单角，单个圆角有 .center/.start/.end。底边居中缺口用 box(x,y,W,H,上两角半径,下两角半径,缺口宽,缺口深)，负半径表示倒角，不再修角。slot(p.bm.up(Y),总宽,总高) 为长圆孔。arc_slot(中心点,轨迹半径,槽宽,起角,有符号扫角) 为弧槽，核对端部圆心与切点，无法确定时优先复用对应矢量环。
+规则孔必须先建点阵 a=grid(center=点,size=(列数,行数),pitch=(列距,行距))，也可用 origin=左上孔心，单排无间距填0。整周均布用 a=polar(中心点,分度圆直径,孔数,首孔角度)，多排各建一次，自动创建分度圆，禁止用逐孔三角函数展开完整均布环。交错、局部或缺孔才使用循环。a.points 可迭代，a.center 为阵列中心，grid 的 a.tl/tr/bl/br 为四角孔心。核对数量 check.count(a,图示孔数)，复杂闭环可 check.closed(p)。
+hole(点或阵列,D) 画通孔，可带 depth=深度。标明确为柱形沉孔必须 counterbore(a,通径,沉孔直径,depth=沉孔深度)，未知深度省略，锥形 countersink(a,通径,沉孔直径,angle=夹角)。同一特征不要画两组孔。同心外缘、止口、独立轮廓用 circle(点,直径)。
+沿轴端视图的公制内螺纹必须 thread_hole(点或阵列,M,pitch=P,drill_d=B,depth=攻丝深度,drill_depth=底孔深度)。M、P、B 直接引用 dim 参数。M5 的 M 为5。只填明确印出的可选项，未印的螺距和钻孔直径省略，由本地查表绘内圈、270度外弧及 M 标注。不要补画整圆、把过孔当作螺纹或推断通盲。侧面盲孔保留原投影和深度标注，禁止增加端视图。
+连续轮廓用 loop((x,y),(x,y,到下一点的有符号扫角),...) 闭合不重复首点，chain 开放。line(点,点)、arc(圆心点,半径,起角,有符号扫角)，点也可拆为x,y。支持 with path((0,0)) as p: 块内 p.right(50)、p.turn(90,r=5)、p.forward(10)、p.to(0,15)、p.close()。with origin(点,angle=30): 块内只用局部坐标。镜像务必同时写两轴，左右用 with symmetry(x=True,y=False):，上下用 x=False,y=True，四象限才都用 True。with polar_pattern(点,数量): 旋转重复特征。union、subtract、intersect 仅用于两个普通矩形。未知点 q=unknown((x,y)) 用两条 distance(q,已知点,距离) 等约束求解，确定的共点优先直接引用锚点。
+ref("C1").center 引用 hints.circles 首圆，ref("A2").center、ref("E3").start 引用 edges 的弧心、线端。图元本身不是点。自动换算当前 view 毫米坐标。reuse("L1") 原位复用复杂闭环，折边件优先 profile("L2",W,H) 伸缩中部长直段，均不重复绘制。
+dimX(点,点,尺寸线y)、dimY(点,点,尺寸线x)，末项可省略，点可拆 x,y。矩形、缺口、槽、profile 自动标宽高，圆、孔、圆角、倒角、阵列间距自动标注。补齐原图其余定位尺寸，勿重复。重复的矩形投影（如筒壁筛槽）用 loop 画轮廓，仅标一次原图给定的真实尺寸，避免在循环中用 box 对每个投影自动标注表观宽高。剖面不重复端视图已标的直径。
+支持 + - * / // %、sin/cos(度)、abs/sqrt/min/max、元组解包、for i in range(N)、for x,y in [(1,2),(3,4)]、if i%2==0:、else:、def f(x,y): 组合绘图无返回值。禁止导入、索引、递归、其他 Python 语法。最多80参数、300次/循环、展开500指令。"""
 REPAIR = reviewer.obj(edits=many(reviewer.obj(old=TEXT,new=TEXT)))
-DSL += """
-局部修订时，对唯一顶层单行赋值可用 old="@变量名"，new 仅给新右侧表达式。例如 old="@s", new="slot(p.center,8,12)"。
-优先用以下特征语法简化计算。已核实的标注优先用 W=dim("D1","总宽")，复用候选数值与公差，减少重复。所有操作重算联动，不要展开阵列或重复标注。
-W=dim(100) 或 W=dim("D1","宽")。hints.dimensions 每行 [编号,候选值,原文,纸面x,y]，仅在原图尺寸和方向核实后使用。ref("C1") 指 hints.circles 第一个圆，ref("A2")、ref("E3") 引用 hints.edges 中圆弧[编号,中心x,y,半径,起角,扫角]、线段[编号,x,y,x2,y2]。引用仅定位，不画图，已自动转换到当前 view 毫米坐标。圆弧用 ref("A2").center 或 .start/.end，不能将图元本身当作点。
-p=box(W,H) 从(0,0)起；p.tl/tr/br/bl 理论角，tm/bm/ml/mr 边中点，center 中心，p.corners 四角。支持 p.tm.down(5)、.up/.left/.right、点+(dx,dy)。建议用 fillet(p.top_corners,r=8)、chamfer(p.bottom_corners,d=2)，仅适用未带缺口或预设圆角的矩形。可引用单个圆角的 .center/.start/.end。槽 slot(点,宽,高)，arc_slot(中心点,中心轨迹半径,槽宽,起角,有符号扫角)。dimX/Y(点,点) 省略尺寸线位置可自动偏移。
-pts=grid(center=p.center,size=(3,2),pitch=(90,82)) 或 grid(origin=左上点,size=(3,2),pitch=(90,82))，pts=polar(中心点,分度圆直径,孔数,首角)。只建立点阵列和间距/分度圆，pts.points 可循环。hole(点或pts,直径)、counterbore(点或pts,通径,沉孔直径,深度)、countersink(点或pts,通径,沉孔直径,角度)、thread_hole(点或pts,"M8x1.25",drill_d=B) 可直接绘图。B 须为印刷 dim 参数，未印省略 drill_d。也可使用原 threadGrid 等。勿重复创建分度圆。check.count(pts,6) 校验阵列数。
-连续轮廓可用 with path((0,0)) as p: 块内 p.right(50)、p.turn(90,r=5)、p.forward(10)、p.to(0,15)、p.close()。with origin(点,angle=30): 使用局部坐标系，块内只用局部坐标。未知点 q=unknown((初始x,初始y))，可用 coincident(q,p.center) 或两条 distance(q,已知点,距离) 确定。优先直接引用。所有角度为度。可在 with origin(中心点): 内使用 with symmetry(x=True,y=True): 复制对称图元，或用 with polar_pattern(中心点,数量): 旋转重复特征。union(a,b)、subtract(a,b)、intersect(a,b) 只支持两个未修剪的普通矩形，替代两个原轮廓。
-"""
+EDIT_GUIDE = '\n唯一顶层单行赋值可用 old="@变量名"，new 仅给新右侧表达式。如 old="@s", new="slot(p.center,8,12)"。'
 
 
 def revise(previous, edits):
@@ -137,6 +151,8 @@ def request_plan(body, accounts, session):
         raise ValueError('重建阶段无效。')
     dsl = body.get('dsl') is True
     prompt = DSL if dsl else GUIDE
+    if dsl and phase != 'plan':
+        prompt += EDIT_GUIDE
     if phase == 'repair':
         prompt += ('\n上次草图未能求解。仅返回必要 edits 替换源码。old 是 previous.program 中唯一且互不重叠的原文，new 是替换文本。保留未出错的部分。'
                    if dsl else '\n上次草图未能求解。根据错误只修复必要的操作和参数，返回完整可求解草图。')
@@ -144,10 +160,11 @@ def request_plan(body, accounts, session):
         prompt += """
 严禁增加原图没有的辅助视图或底视图。复核原图沿轴端视图上的每一组 M 螺纹标注是否用 threadHole/threadGrid/threadPolar 表示，核对同组底孔直径、螺距和孔数，禁止删掉已有螺纹语义。细外弧缩小后可能不可见，以螺纹工具指令为准。第二张图为按前次操作实际绘制的同范围纯几何（蓝色为构造线）。与原图逐视图核对拓扑、朝向、孔位数量、名义尺寸、漏项和伪造尺寸。忽略细小整体位移。findings 中文简述证据。无明显错误用pass，不确定用check"""
         if dsl:
-            prompt += '，保持已确认标注和正确特征。pass/check 时 edits=[]。仅在明确可纠正时用 revise，给出少量局部文本替换 edits。old 必须是 previous.program 中唯一存在、互不重叠的精确原文片段（含缩进），new 是替换文本。必须保留所有原 dim 声明（改用 reuse 后也保留作参考）。保留闭合轮廓、孔和标注的数量，不能把 loop 拆成散线。不要重发整个程序。'
+            prompt = prompt.replace('threadHole/threadGrid/threadPolar', 'thread_hole 或已有专用螺纹工具')
+            prompt += '，保持已确认标注和正确特征。pass/check 时 edits=[]。仅在明确可纠正时用 revise，给出少量局部文本替换 edits。old 必须是 previous.program 中唯一存在、互不重叠的精确原文片段（含缩进），new 是替换文本。必须保留所有原 dim 声明（改用 reuse 后也保留作参考）。保留闭合轮廓、孔和标注的数量，不能把 loop 拆成散线。不要重发整个程序。核对本机 audit 提示和参数试改结果。检查改宽高后孔位、中心对称、边距、分度圆和标注是否保持原图关系。有原图依据时修正同心沉孔、重复阵列和写死的定位，不凭同心或数字相等猜测加工特征，避免纯风格改写。'
         else:
             prompt += '，二者replacement为null。明确可纠正时用revise并提供完整替换草图，保持已经正确的部分和所有已确认标注，不得丢失特征。'
-    context = json.dumps({k:body.get(k) for k in ('paper','hints','previous','error')}, ensure_ascii=False, allow_nan=False)
+    context = json.dumps({k:body.get(k) for k in ('paper','hints','previous','error') + (('audit',) if dsl and phase=='check' else ())}, ensure_ascii=False, allow_nan=False)
     images = body.get('images')
     if len(context)>70000 or not isinstance(images,list) or len(images)!=(2 if phase=='check' else 1):
         raise ValueError('绘图上下文或图片数量异常，请缩小选区。')

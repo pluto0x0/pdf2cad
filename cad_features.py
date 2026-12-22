@@ -11,7 +11,7 @@ CALLS=set('union subtract intersect hole thread_hole counterbore countersink fil
 PATH=set('right left up down forward turn to horizontal_to vertical_to close'.split())
 METHODS=PATH | {'inset','count','closed','width','height','diameter'}
 ATTRS=METHODS | set('center top bottom start end mid tl tr bl br ml mr tm bm corners top_corners bottom_corners c1 c2 radius points vertices'.split())
-KEYWORDS={'circle':{'d','r','center'},'hole':{'d','depth','center'},'thread_hole':{'drill_d','depth','drill_depth'},
+KEYWORDS={'circle':{'d','r','center'},'hole':{'d','depth','center'},'thread_hole':{'pitch','drill_d','depth','drill_depth'},
           'box':{'width','height','bottom_center','center'},'slot':{'width','height','center'},
           'grid':{'origin','center','size','pitch'},'polar':{'center','pcd','count','start'},
           'fillet':{'r'},'chamfer':{'d','d1','d2','angle'},'turn':{'r'},
@@ -100,7 +100,8 @@ class Features(Drawing):
 
     def expression_call(self,node,env):
         name=node.func.id if isinstance(node.func,ast.Name) else node.func.attr
-        require(name in ('ref','offset','midpoint','mirror','rotate','vertex','inset','up','down','left','right'),
+        require(name in ('ref','offset','midpoint','mirror','rotate','vertex','inset','up','down','left','right')
+                or (name in ('grid','polar') and (node.keywords or len(node.args)<=5)),
                 '此处只能计算点或数值。')
         return self.command(node,env)
 
@@ -394,9 +395,11 @@ class Features(Drawing):
                       for i in range(int(a)) for j in range(int(b)))
             if a>1:
                 self.emit('dimX',[pts[0],pts[int(b)],scalar(pts[0][1].value-self.spacing()*6)])
+                self.ops[-1]['gridSpan']=True
                 if dx.key in self.tol:self.ops[-1]['tol']={-1:self.tol[dx.key]}
             if b>1:
                 self.emit('dimY',[pts[0],pts[1],scalar(pts[0][0].value-self.spacing()*6)])
+                self.ops[-1]['gridSpan']=True
                 if dy.key in self.tol:self.ops[-1]['tol']={-1:self.tol[dy.key]}
         else:
             p,d,n,angle=bind(args,kw,'center pcd count start',(scalar(0),))
@@ -407,17 +410,32 @@ class Features(Drawing):
             self.emit('pitch',[x,y,d])
             pts=tuple(Point(tuple(scalar(z,x,y,d,n,angle) for z in
                         offset(xy(p),vec(numeric(angle)+i*360/count),d.value/2)),self.view) for i in range(int(count)))
-        return Feature(self.view,dict(points=pts),data={'pattern':name})
+        anchors=dict(points=pts)
+        if name=='grid':
+            anchors.update(tl=pts[0],tr=pts[-int(b)],bl=pts[int(b)-1],br=pts[-1],
+                           center=Point(tuple(scalar((u.value+v.value)/2,u,v)
+                                              for u,v in zip(pts[0],pts[-1])),self.view))
+        else:
+            anchors['center']=self.point(p)
+        return Feature(self.view,anchors,data={'pattern':name})
 
     def holes(self,name,args,kw):
         zero=scalar(0)
         attrs={}
         if name=='thread_hole':
+            pitch=kw.pop('pitch',None)
             p,spec,drill,depth,drill_depth=bind(args,kw,'point spec drill_d depth drill_depth',(zero,zero,zero))
-            require(isinstance(spec,str) and spec.startswith('M'),'请指定 M5 或 M8x1.25。')
-            vals=[scalar(float(v)) for v in re.split('[×x]',spec[1:])]
-            d=vals[0]
-            pitch=vals[1] if len(vals)>1 else zero
+            if isinstance(spec,Scalar):
+                d=spec
+            else:
+                require(isinstance(spec,str) and spec.startswith('M'),'请指定公称直径参数、M5 或 M8x1.25。')
+                vals=[scalar(float(v)) for v in re.split('[×x]',spec[1:])]
+                d=vals[0]
+                if len(vals)>1:
+                    require(pitch is None,'螺距重复。')
+                    pitch=vals[1]
+            if pitch is None:
+                pitch=zero
             require(not numeric(drill) or drill.key,'底孔必须使用原图标注参数。')
             if self.control(drill_depth):
                 require(numeric(drill)>0,'标注底孔深度时需要底孔直径。')

@@ -397,6 +397,9 @@ def arc_check(v):
     return tangent,err
 def run(req):
     if req.get('model',{}).get('kind')=='design':
+        if req.get('audit') is True and 'program' in req['model']['plan']:
+            from cad_audit import solve_audited
+            return solve_audited(req)
         from designsolve import solve_design
         return solve_design(req)
     if req.get('graph') or req.get('model',{}).get('kind')=='graph':

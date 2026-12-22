@@ -75,7 +75,7 @@ def stretch(v,w,h):
     return corners
 
 
-def solve_design(req):
+def solve_design(req, trace=None):
     model=req['model']
     plan=model['plan']
     used=set()
@@ -146,9 +146,11 @@ def solve_design(req):
             loc[1-a]=z
             p,q,z=world(*p),world(*q),world(*loc)[1-a]
         inside(*p);inside(*q)
+        if trace is not None and tool in ('dimX','dimY') and not op.get('gridSpan'):
+            trace.append((view_id,tool,*p,*q))
         require(abs(z-(fy if a==0 else fx))<1.25*(fh if a==0 else fw),'标注位置超限。')
         span_key=(view_id,axis,*sorted((round(p[a],6),round(q[a],6))))
-        if dsl and tool in ('grid','threadGrid'):
+        if dsl and (tool in ('grid','threadGrid') or op.get('gridSpan')):
             grid_spans.add(span_key)
         elif dsl and tool in ('dimX','dimY') and span_key in grid_spans:
             return
@@ -215,6 +217,9 @@ def solve_design(req):
     def ring(x,y,d,pitch=False,thread=None):
         nonlocal count
         x,y=world(x,y)
+        if trace is not None:
+            trace.append((view_id,'pitch' if pitch else 'thread' if thread else
+                          op.get('detail',{}).get('kind','circle'),x,y,d,d))
         require(d>.0001 and len(circles)<300,'圆数量或直径异常。')
         if thread:
             # The larger radius bounds the full symbol, including its open quadrant.
@@ -282,6 +287,13 @@ def solve_design(req):
             continue
         require(ox is not None,'缺少 view 原点。')
         x,y=ox+a[0],oy+a[1]
+        if trace is not None and not frames:
+            rect=op.get('rectangle') if tool=='loop' else a[:4] if tool=='box' else None
+            if rect:
+                rx,ry,w,h=rect
+                trace.append((view_id,'box',ox+rx+w/2,oy+ry+h/2,w,h))
+            elif tool=='slot':
+                trace.append((view_id,'slot',x,y,a[2],a[3]))
         thread=None
         if tool in THREAD_TOOLS:
             tool=THREAD_TOOLS[tool]
