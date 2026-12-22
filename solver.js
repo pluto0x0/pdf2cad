@@ -130,9 +130,9 @@ function solutionBounds(){
 }
 function solvedGraphic(m){
  if(st.solution.output)return graphGraphic();
- const r=st.solution,scale=st.skScale,z=skSize(),c='#90adc9';let g='';
+ const r=st.solution,scale=st.skScale,z=skSize(),c='#ff00ff';let g='';
  const pt=p=>p.slice(0,2);
- const label=(p,t,a=0)=>textSVG(p[0],p[1],t,'#f5d685',z,a);
+ const label=(p,t,a=0)=>textSVG(p[0],p[1],t,c,z,a);
  for(const loop of r.loops)loop.forEach((p,i)=>{
   let q=loop[(i+1)%loop.length];g+=path('M'+pt(p)+seg(p,q,p[2]),p[2]?'#ffb958':'#4fdfcb',1.85)
  });

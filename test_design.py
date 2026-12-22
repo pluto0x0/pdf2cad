@@ -17,6 +17,77 @@ def project(ops,**params):
 
 
 class DrawingTest(unittest.TestCase):
+    def test_metric_thread(self):
+        model=project([('view',50,50),('threadHole',0,0,'M',0,0),
+                       ('circle',20,0,5)],M=5)
+        sol=sketch.run(dict(model=model))
+        self.assertEqual(sol['holes'],[[150,150,4.134],[170,150,5]])
+        self.assertEqual(sol['output']['threads'][0]['pitch'],.8)
+        self.assertEqual([s[-1] for s in sol['dims']],['5','M5'])
+        changed=sketch.run(dict(model=sol['model'],values={'M':6}))
+        self.assertEqual(changed['holes'][0][2],4.917)
+        self.assertEqual(changed['dims'][-1][-1],'M6')
+        for poly in (True,False):
+            raw=engine.create_dxf(dict(solution=sol,poly=poly))
+            doc=ezdxf.read(io.StringIO(raw.decode('utf8')))
+            space=doc.modelspace()
+            self.assertEqual(doc.layers.get('DIMENSIONS').color,6)
+            self.assertEqual(len(space.query('CIRCLE[layer=="GEOMETRY"]')),2)
+            outer,=space.query('ARC[layer=="THREAD"]')
+            self.assertEqual(outer.dxf.radius,2.5)
+            self.assertEqual((outer.dxf.end_angle-outer.dxf.start_angle)%360,270)
+            self.assertEqual(outer.dxf.lineweight,25)
+            self.assertEqual(space.query('CIRCLE')[0].dxf.lineweight,50)
+            m5,=space.query('DIMENSION[text=="M5"]')
+            self.assertAlmostEqual(m5.get_measurement(),5)
+            self.assertEqual(m5.dimtype,3)
+            for dim in space.query('DIMENSION'):
+                self.assertEqual(dim.dxf.layer,'DIMENSIONS')
+                for entity in dim.virtual_entities():
+                    if entity.dxftype()!='POINT':self.assertEqual(entity.dxf.color,6)
+            self.assertEqual([t.dxf.text for t in m5.virtual_entities() if t.dxftype()=='MTEXT'],['M5'])
+        raw=engine.create_dxf(dict(solution=sol,annotate=False))
+        doc=ezdxf.read(io.StringIO(raw.decode('utf8')))
+        self.assertEqual([e.dxftype() for e in doc.modelspace()],['CIRCLE','CIRCLE'])
+
+    def test_thread_drill_requires_printed_source(self):
+        m=project([('view',50,50),('threadHole',0,0,5,0,'B')],B=4.2)
+        m['plan']['params'][0]['source']='estimate'
+        r=sketch.run(dict(model=m))
+        self.assertEqual(r['holes'][0][2],4.134)
+        self.assertEqual([s[-1] for s in r['dims']],['M5'])
+        raw=engine.create_dxf(dict(solution=r,annotate=False,geometryOnly=False))
+        space=ezdxf.read(io.StringIO(raw.decode('utf8'))).modelspace()
+        self.assertEqual(len(space.query('ARC[layer=="THREAD"]')),1)
+        self.assertFalse(space.query('DIMENSION'))
+
+    def test_thread_arrays(self):
+        model=project([('view',50,50),('threadGrid',0,0,2,2,15,16,'D','P','B'),
+                       ('threadPolar',0,0,100,5,6,-90,.5,0)],D=8,P=1.25,B=6.8)
+        sol=sketch.run(dict(model=model))
+        self.assertEqual(len(sol['holes']),10)
+        self.assertEqual(len(sol['output']['threads']),10)
+        self.assertEqual(sol['holes'][0],[150,150,6.8])
+        self.assertEqual(sol['holes'][4],[150,100,4.459])
+        self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_M'],['4-M8×1.25','6-M5×0.5'])
+        self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_D'],['100','6.8'])
+        changed=sketch.run(dict(model=sol['model'],values={'D':10}))
+        self.assertEqual(changed['holes'][0][2],8.376)
+        self.assertNotIn('6.8',[s[-1] for s in changed['dims']])
+        from test_dwg import check_dwg
+        check_dwg(dict(solution=sol))
+
+    def test_bad_threads(self):
+        bad=project([('view',50,50),('threadHole',0,0,5,0,'B')],B=5)
+        with self.assertRaises(ValueError):sketch.run(dict(model=bad))
+        for op in [('threadHole',0,0,5,2,0),
+                   ('threadHole',0,0,13,0,0),('threadGrid',0,0,2,1,4.5,0,5,0,0),
+                   ('threadHole',147.7,0,5,0,0)]:
+            with self.assertRaises(ValueError):sketch.run(dict(model=project([('view',50,50),op])))
+        for ops in [[('threadHole',0,0,5,0,0),('circle',0,0,5)],
+                    [('circle',0,0,5),('threadHole',0,0,5,0,0)]]:
+            with self.assertRaises(ValueError):sketch.run(dict(model=project([('view',50,50),*ops])))
+
     def test_polar_and_tolerance(self):
         model=project([('view',50,50),('circle',0,0,'D'),('polar',0,0,'PC','H','N',-90)],
                       D=70,PC=100,H=5,N=4)

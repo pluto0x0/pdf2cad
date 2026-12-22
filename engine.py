@@ -189,9 +189,13 @@ def create_dxf(data):
  if sketch and sketch.get('output'):
   out=sketch['output']
   data={**out,'poly':data.get('poly',False),
+        'geometryOnly':data.get('geometryOnly',not data.get('annotate',True)),
         'size':data.get('size') or out['size'],'dims':out['dims'] if data.get('annotate',True) else []}
   sketch=None
  poly=data.get('poly',False)
+ threads=data.get('threads',[])
+ if not isinstance(threads,list) or len(threads)>300:raise ValueError('螺纹孔数量超限。')
+ threaded={t['id']:t for t in threads}
  d=ezdxf.new(version,units=4)
  d.header['$MEASUREMENT']=1
  m=d.modelspace()
@@ -236,6 +240,13 @@ def create_dxf(data):
    if 'CENTER' not in d.linetypes:d.linetypes.add('CENTER',pattern=[10.,6.,-1.5,1.,-1.5])
    attrib=dict(**layer('CONSTRUCTION',5),linetype='CENTER')
   else:attrib=lay(l)
+  if i in threaded:
+   major=number(threaded[i]['major'])
+   if not dia<major<=300:raise ValueError('螺纹尺寸无效。')
+   attrib=dict(**attrib,lineweight=50)
+   if not data.get('geometryOnly',False):
+    # CAD angles run CCW with +Y up. Leave a gap in the upper-right quadrant.
+    m.add_arc(p,major/2,98,8,dxfattribs=dict(**layer('THREAD',7),lineweight=25))
   m.add_circle(p,dia/2,dxfattribs=attrib)
  if not sketch:
   for x,y,t,r,a in data.get('texts',[]):
@@ -243,11 +254,24 @@ def create_dxf(data):
    if t:m.add_text(t,height=max(.001,number(r)),rotation=-number(a),dxfattribs=layer('NOTES',7)).set_placement(to((x,y)))
  if not len(m):raise ValueError('没有可导出的几何。')
  if dims:
-  attr=layer('DIMENSIONS',2)
-  d.dimstyles.new('FLOW_MM',dxfattribs={'dimtxt':size,'dimasz':size*.72,'dimdsep':46,'dimdec':4,'dimzin':8,'dimtad':1,'dimgap':size*.23,'dimexe':size*.4,'dimexo':size*.28,'dimlfac':1,'dimscale':1})
+  attr=layer('DIMENSIONS',6)
+  d.dimstyles.new('FLOW_MM',dxfattribs={'dimclrd':6,'dimclre':6,'dimclrt':6,'dimtxt':size,'dimasz':size*.72,'dimdsep':46,'dimdec':4,'dimzin':8,'dimtad':1,'dimgap':size*.23,'dimexe':size*.4,'dimexo':size*.28,'dimlfac':1,'dimscale':1})
   for spec in dims:
    k=spec[0]
    label=None
+   if k=='AUTO_M':
+    i,loc,major,text=spec[1:]
+    if i not in threaded or number(major)!=threaded[i]['major'] or not re.fullmatch(
+       r'(?:[1-9][0-9]{0,2}-)?M[0-9]{1,3}(?:[.][0-9]{1,6})?(?:×[0-9](?:[.][0-9]{1,6})?)?',text):
+     raise ValueError('公制螺纹标注无效。')
+    # Dimension the nominal diameter, not the smaller physical circle.
+    dim=m.add_diameter_dim(center=centers[i][0],radius=major/2,location=to(loc),
+                           text=text,dimstyle='FLOW_MM',dxfattribs=attr)
+    dim['dimtmove']=1
+    dim['dimtofl']=0
+    dim['dimcen']=0
+    dim.render()
+    continue
    if k.startswith('AUTO_'):
     k=k[5:];label=str(spec[-1])
     if not re.fullmatch(r'[0-9]{1,9}(?:[.,][0-9]{1,10})?(?:±[0-9]{1,9}(?:[.,][0-9]{1,10})?)?',label):raise ValueError('标注读数无效。')
@@ -266,6 +290,9 @@ def create_dxf(data):
     a=math.radians(ang);loc=(p[0]+(r+size*4.5)*math.cos(a),p[1]+(r+size*4.5)*math.sin(a))
     if label:loc=to(spec[2])
     dim=m.add_diameter_dim(center=p,radius=r,location=loc,dimstyle='FLOW_MM',dxfattribs=attr)
+    if spec[1] in threaded:
+     dim['dimtofl']=0
+     dim['dimcen']=0
    elif k in ('X','Y'):
     if sketch or label:p,q=to(spec[1]),to(spec[2])
     else:p,q=centers[spec[1]][0],centers[spec[2]][0]
@@ -319,16 +346,16 @@ def signature(doc):
  def vec(p):return (round(round(p[0],10),5),round(round(p[1],10),5))
  def sig(e):
   k=e.dxftype();a=e.dxf
-  if k in ('LINE','CIRCLE','ARC','LWPOLYLINE') and a.layer!='GEOMETRY' and not (k=='CIRCLE' and a.layer=='CONSTRUCTION'):raise ValueError('几何图层不一致。')
+  if k in ('LINE','CIRCLE','ARC','LWPOLYLINE') and a.layer!='GEOMETRY' and (k,a.layer) not in (('CIRCLE','CONSTRUCTION'),('ARC','THREAD')):raise ValueError('几何图层不一致。')
   if k=='LINE':return k,*sorted([vec(a.start),vec(a.end)])
   if k=='CIRCLE':return k,a.layer,vec(a.center),round(a.radius,5)
-  if k=='ARC':return k,vec(a.center),round(a.radius,5),round(a.start_angle%360,5)%360,round(a.end_angle%360,5)%360
+  if k=='ARC':return k,a.layer,vec(a.center),round(a.radius,5),round(a.start_angle%360,5)%360,round(a.end_angle%360,5)%360
   if k=='DIMENSION':
    v=e.get_measurement()
    if not a.get('geometry') or a.geometry not in doc.blocks or not len(doc.blocks[a.geometry]):raise ValueError('DWG 回读时标注图块缺失。')
    overrides=tuple(sorted((key,round(val,10) if isinstance(val,float) else val)
                           for key,val in e.override().dimstyle_attribs.items()))
-   return k,e.dimtype,round(float(v),5),a.layer,a.dimstyle,overrides,vec(a.defpoint),vec(a.text_midpoint)
+   return k,e.dimtype,round(float(v),5),a.layer,doc.layers.get(a.layer).color,a.get('text') or '<>',a.dimstyle,overrides,vec(a.defpoint),vec(a.text_midpoint)
   if k=='LWPOLYLINE':return k,e.closed,tuple((vec(p),round(p[4],6)) for p in e)
   if k=='TEXT':return k,a.text,vec(a.insert)
   return k

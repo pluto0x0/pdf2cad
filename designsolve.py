@@ -3,11 +3,14 @@ import ast
 import math
 import re
 
+from metric_threads import metric_thread
 from sketch import System, solve_loop, number, require, dist, center, resultpt, s
 
 SOURCES = {'printed':'标注', 'derived':'推导', 'estimate':'估计', 'vector':'矢量实测'}
 ARITY = dict(view=2, circle=3, pitch=3, polar=6, grid=7, box=8, slot=4,
-             line=4, arc=5, reuse=1, profile=3, dimX=5, dimY=5)
+             line=4, arc=5, reuse=1, profile=3, dimX=5, dimY=5,
+             threadHole=5, threadGrid=9, threadPolar=8)
+THREAD_TOOLS = {'threadHole':'circle', 'threadGrid':'grid', 'threadPolar':'polar'}
 
 
 def expression(text, values, used):
@@ -94,6 +97,10 @@ def solve_design(req):
     size=max(.45,min(5,max(fw,fh)/170))
     count=contacts=edges=0
     shapes=[];circles=[];dims=[];annotated=set();drafts={};seen=set()
+    threads=[];thread_groups={};view_id=0
+    original={k:v for k,_,v,_ in fields}
+    printed={p['key'] for p in plan['params'] if p['source']=='printed'}
+    notes=list(plan['warnings'])
     ox=oy=None
     def inside(x,y):
         require(fx-.01<=number(x)<=fx+fw+.01 and fy-.01<=number(y)<=fy+fh+.01,'图形超出选区，请检查倍率和视图原点。')
@@ -162,9 +169,18 @@ def solve_design(req):
                 loc=[c[0]+(r+size*4)*math.cos(a),c[1]+(r+size*4)*math.sin(a)]
                 dims.append(['AUTO_R',len(shapes),i,loc,label(r)])
         shapes.append([0,closed,v])
-    def ring(x,y,d,pitch=False):
+    def ring(x,y,d,pitch=False,thread=None):
         nonlocal count
         require(d>.0001 and len(circles)<300,'圆数量或直径异常。')
+        if thread:
+            # The larger radius bounds the full symbol, including its open quadrant.
+            inside(x-d/2,y-d/2);inside(x+d/2,y+d/2)
+            require(not any(not c[4] and dist(c[1:3],[x,y])<1e-5 and abs(c[3]-d)<1e-5 for c in circles),
+                    '螺纹公称直径不能再绘制为整圆。')
+            d=thread['drill'] or thread['minor']
+        elif not pitch:
+            require(not any(dist(circles[t['id']][1:3],[x,y])<1e-5 and abs(t['major']-d)<1e-5 for t in threads),
+                    '螺纹公称直径不能再绘制为整圆。')
         inside(x-d/2,y-d/2);inside(x+d/2,y+d/2)
         require(not any(dist(c[1:3],[x,y])<1e-5 and abs(c[3]-d)<1e-5 for c in circles),'重复圆或分度圆与实体重合。')
         sys=System();p=sys.pt([x,y]);sys.axis(p,0,x);sys.axis(p,1,y)
@@ -173,7 +189,12 @@ def solve_design(req):
         count+=sys.solve()
         require(dist(resultpt(p),[x,y])<1e-6 and abs(2*s.get_param_value(radius['param'][0])-d)<1e-6,'圆校验失败。')
         token=('D',label(d),pitch)
-        if token not in annotated:
+        if thread:
+            item=dict(thread,id=len(circles))
+            threads.append(item)
+            key=(view_id,thread['designation'],thread['drill'])
+            thread_groups.setdefault(key,[]).append(item)
+        elif token not in annotated:
             a=math.radians([-35,-145,32,146,-65,65][sum(t[0]=='D' for t in annotated)%6])
             loc=[x+(d/2+size*5)*math.cos(a),y+(d/2+size*5)*math.sin(a)]
             dims.append(['AUTO_D',len(circles),loc,label(d)])
@@ -199,24 +220,46 @@ def solve_design(req):
             add_shape(v)
             continue
         if tool=='view':
+            view_id+=1
             require(all(0<=v<=100 for v in a),'视图原点应为百分数。')
             ox,oy=fx+a[0]*fw/100,fy+a[1]*fh/100
             continue
         require(ox is not None,'缺少 view 原点。')
         x,y=ox+a[0],oy+a[1]
-        if tool in ('circle','pitch'):ring(x,y,a[2],tool=='pitch')
+        thread=None
+        if tool in THREAD_TOOLS:
+            tool=THREAD_TOOLS[tool]
+            idx={'circle':2,'grid':6,'polar':3}[tool]
+            major=a[idx]
+            thread_pitch,drill=a[-2:]
+            a=a[:-2]
+            # A printed drill belongs to the original spec. Editing M must not
+            # silently carry the old drill or an explicit old pitch to a new size.
+            def previous(index):
+                return expression(args[index],original,set())
+            if major!=previous(idx) and thread_pitch==previous(-2):
+                if thread_pitch:notes.append('公称直径已修改，原螺距已停用，当前按粗牙查表。')
+                thread_pitch=0
+            if drill and args[-1] not in printed:
+                drill=0
+                notes.append('底孔缺少原图标注参数，内圈按基本小径绘制。')
+            if (major!=previous(idx) or thread_pitch!=previous(-2)) and drill and drill==previous(-1):
+                drill=0
+                notes.append('螺纹规格已修改，已停用原底孔标注，内圈按新规格基本小径绘制。')
+            thread=metric_thread(major,thread_pitch,drill)
+        if tool in ('circle','pitch'):ring(x,y,a[2],tool=='pitch',thread)
         elif tool=='polar':
             pitch,d,n,start=a[2:]
             require(n.is_integer() and 2<=n<=120 and pitch*math.sin(math.pi/n)>d,'环形孔数量或孔距错误。')
             ring(x,y,pitch,True)
             for i in range(int(n)):
                 angle=math.radians(start+360*i/n)
-                ring(x+pitch/2*math.cos(angle),y+pitch/2*math.sin(angle),d)
+                ring(x+pitch/2*math.cos(angle),y+pitch/2*math.sin(angle),d,thread=thread)
         elif tool=='grid':
             nx,ny,dx,dy,d=a[2:]
             require(nx.is_integer() and ny.is_integer() and min(nx,ny)>=1 and nx*ny<=150 and (nx==1 or dx>d) and (ny==1 or dy>d),'阵列数量或孔距错误。')
             for i in range(int(nx)):
-                for j in range(int(ny)):ring(x+i*dx,y+j*dy,d)
+                for j in range(int(ny)):ring(x+i*dx,y+j*dy,d,thread=thread)
             if nx>1:linear('X',[x,y],[x+dx,y],y-6*size)
             if ny>1:linear('Y',[x,y],[x,y+dy],x-6*size)
         elif tool=='box':
@@ -249,6 +292,18 @@ def solve_design(req):
             if tool=='chain':v[-1][2]=0
             add_shape(v,tool=='loop')
         else:linear(tool[-1],[x,y],[ox+a[2],oy+a[3]],a[4]+(oy if tool=='dimX' else ox))
+    for group in thread_groups.values():
+        first=group[0]
+        i=first['id']
+        _,x,y,d,_=circles[i]
+        text=(str(len(group))+'-' if len(group)>1 else '')+first['designation']
+        def leader(deg):
+            a=math.radians(deg)
+            distance=first['major']/2+size*(5+len(text)*.35)
+            return [x+distance*math.cos(a),y+distance*math.sin(a)]
+        # The 90° gap is at upper right. Both arrows terminate on visible edges.
+        dims.append(['AUTO_M',i,leader(30),first['major'],text])
+        if first['drill']:dims.append(['AUTO_D',i,leader(105),label(d)])
     holes=[p[1:4] for p in circles if not p[4]]
     require(shapes or holes,'没有可用的零件几何。')
     require(all(values[k]==v for k,_,v,_ in fields if k not in used),'参考尺寸不能单独修改。')
@@ -267,7 +322,6 @@ def solve_design(req):
             tol=matches[0]
             if all(isinstance(t,str) and re.fullmatch(r'[+-]0[.]\d{1,5}',t) for t in tol) and float(tol[0])>float(tol[1]):
                 spec.insert(3,tol)
-    notes=list(plan['warnings'])
     if drafts:notes.append('草稿细节为矢量实测，未按标注逐段约束。')
     unused=[p[1] for p in fields if p[0] not in used]
     if unused:notes.append('未驱动几何的参考参数：'+'、'.join(unused))
@@ -277,7 +331,7 @@ def solve_design(req):
         require(isinstance(review,dict) and isinstance(review.get('findings'),list) and
                 all(isinstance(x,str) for x in review['findings']),'复核记录格式错误。')
     result=dict(kind='design',plan=plan,frame=model['frame'],height=model['height'],drafts=drafts,tolerances=tolerances,
-                name=plan['title'],params=fields,desc=' '.join(notes),review=review)
+                name=plan['title'],params=fields,desc=' '.join(dict.fromkeys(notes)),review=review)
     return dict(model=result,values=values,loops=[v for _,closed,v in shapes if closed],
                 holes=holes,dims=dims,count=count,dof=0,arcs=sum(bool(p[2]) for _,_,v in shapes for p in v),
-                contacts=contacts,residual=0,output=dict(shapes=shapes,circles=circles,dims=dims,height=height,size=size))
+                contacts=contacts,residual=0,output=dict(shapes=shapes,circles=circles,threads=threads,dims=dims,height=height,size=size))

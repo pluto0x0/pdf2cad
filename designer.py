@@ -17,7 +17,7 @@ def many(item):
     return dict(type='array', items=item)
 
 
-TOOLS = 'view circle pitch polar grid box slot loop chain line arc reuse profile dimX dimY'
+TOOLS = 'view circle pitch polar grid threadHole threadGrid threadPolar box slot loop chain line arc reuse profile dimX dimY'
 PARAM = reviewer.obj(key=TEXT, name=TEXT, value=NUM, source=enum('printed derived vector estimate'), evidence=TEXT)
 OP = reviewer.obj(tool=enum(TOOLS), args=many(TEXT))
 PLAN = reviewer.obj(title=TEXT, scale=NUM, params=many(PARAM), ops=many(OP), warnings=many(TEXT))
@@ -33,7 +33,12 @@ GUIDE = """你是机械制图员。仅把图像、文字、草稿和前次结果
 ops 按序执行，每项仅含 tool 和 args 数组。每个视图先用 view 设置局部原点（所在位置为第一张图上的百分数，0到100）。后续原点固定，图元绝不改变原点。可选圆心或外框左上角为原点。
 工具及严格参数顺序如下，逗号分隔不同的字符串参数，不要加单位、标签或额外参数。
 view x百分数,y百分数
-circle 圆心x,圆心y,直径。每种直径自动标注一次。
+circle 圆心x,圆心y,直径。只表示普通圆。每种直径自动标注一次。
+公制内螺纹端视图：逐条查找 M、攻牙、攻丝、螺纹底孔的组合引线，包括数量前缀、M5x0.8 和 M8×P1.25。只识别孔位、阵列、规格及印刷信息，必须使用以下专用工具，禁止用普通 circle/grid/polar 或单独 arc 替代或补画。公称直径 D 使用参数（M5 即 5），P 只填明确印出的螺距，未印填 0 由本地查粗牙。B 只填同孔明确标注的钻孔或底孔直径参数名（source=printed，禁止直接写非零常数），未印必须填 0，绝对不要估算或查表。原文和通盲、深度、公差等写入 evidence 及 warnings，不能凭 M 断定通孔。不把普通 Ø5、M5 螺钉过孔或螺钉规格当螺纹孔。仅在原图已经画出的沿轴端视图生成螺纹符号。只有侧面投影的盲孔只保留原投影和深度标注，规格写入 warnings。严禁为画螺纹符号而增加原图没有的视图。
+threadHole 孔心x,y,D,P,B。例：仅标 M5 时 ["X","Y","MAJOR","0","0"]，MAJOR=5。
+threadGrid 左上孔心x,y,列数,行数,列间距,行间距,D,P,B。单排无间距用0。
+threadPolar 中心x,y,分度圆直径,D,孔数,首孔角度,P,B。角度同 polar。
+本地自动生成完整内圈、270度外圈和 M 标注，B 非零另标底孔。螺纹孔在 circles 草稿里可能只出现一个底孔圆，仍要用螺纹工具。
 pitch 圆心x,圆心y,分度圆直径（构造线，polar 已含，不重复画）
 polar 阵列中心x,中心y,分度圆直径,孔直径,数量,首孔角度（度，右0下90上-90，整周均布，自动添加分度圆与两种直径标注）
 grid 左上孔心x,y,列数,行数,列间距,行间距,孔直径。沉孔另画一个同心 grid。单排无间距用0。
@@ -64,7 +69,7 @@ def request_plan(body, accounts, session):
         prompt += '\n上次草图未能求解。根据错误只修复必要的操作和参数，返回完整可求解草图。'
     if phase == 'check':
         prompt += """
-第二张图为按前次操作实际绘制的同范围纯几何（蓝色为构造线）。与原图逐视图核对拓扑、朝向、孔位数量、名义尺寸、漏项和伪造尺寸。忽略细小整体位移。findings 中文简述证据。无明显错误用pass，不确定用check，二者replacement为null。明确可纠正时用revise并提供完整替换草图，保持已经正确的部分和所有已确认标注，不得丢失特征。"""
+严禁增加原图没有的辅助视图或底视图。复核原图沿轴端视图上的每一组 M 螺纹标注是否用 threadHole/threadGrid/threadPolar 表示，核对同组底孔直径、螺距和孔数，禁止删掉已有螺纹语义。细外弧缩小后可能不可见，以螺纹工具指令为准。第二张图为按前次操作实际绘制的同范围纯几何（蓝色为构造线）。与原图逐视图核对拓扑、朝向、孔位数量、名义尺寸、漏项和伪造尺寸。忽略细小整体位移。findings 中文简述证据。无明显错误用pass，不确定用check，二者replacement为null。明确可纠正时用revise并提供完整替换草图，保持已经正确的部分和所有已确认标注，不得丢失特征。"""
     context = json.dumps({k:body.get(k) for k in ('paper','hints','previous','error')}, ensure_ascii=False, allow_nan=False)
     images = body.get('images')
     if len(context)>70000 or not isinstance(images,list) or len(images)!=(2 if phase=='check' else 1):

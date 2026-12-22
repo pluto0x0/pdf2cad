@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 
 VERSION = '1.0.4402.50'
 WEB_SHA = 'ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b'
-APP = """index.html design.js designer.py designsolve.py icons.js app.js account.js associations.js vision.js quick.js selection.js solver.js review.js
+APP = """index.html design.js designer.py designsolve.py metric_threads.py icons.js app.js account.js associations.js vision.js quick.js selection.js solver.js review.js
 quick.css solver.css review.css chatgpt-logo-white.svg sample.pdf engine.py server.py reviewer.py
 siwc.py graphsolve.py sketch.py updates.js updates.py VERSION""".split()
 DOCS = ['LICENSE','Lucide-LICENSE.txt','使用说明.md','README.md','config.example.json']

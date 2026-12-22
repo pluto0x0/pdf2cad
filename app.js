@@ -825,7 +825,7 @@ function nativeSpecs(){
  return work.native.map(({spec:[k,a,b,c,t]})=>k==='AUTO_D'?[k,a,v(b),c,...(t!=null?[t]:[])]:k==='AUTO_R'?[k,a,b,v(c),t]:[k,v(a),v(b),k==='AUTO_A'?v(c):c*s,t])
 }
 function nativeGraphic(){
- let g='',z=sizeMM()/st.scale,y='#ffd378',ar='marker-start="url(#arr)" marker-end="url(#arr)"';
+ let g='',z=sizeMM()/st.scale,y='#ff00ff',ar='marker-start="url(#arr)" marker-end="url(#arr)"';
  for(let {m,spec:[k,p,q,o]} of work.native){
   let title=m.label+(m.tol?'  '+m.tol.join(' / '):'');
   if(k==='AUTO_R'||k==='AUTO_D'){
@@ -1364,7 +1364,7 @@ function mode(i){
  if(D)draw()
 }
 function dimGraphic(d,i){
- let [k,a,b,o]=d,p=point(a),q=point(b),v=dimension(d),c='#ffc561',sz=Math.max(sizeMM()/st.scale,10/(cam.s*cam.z)),t=(k==='D'?'Ø':'')+fmt(v,3);
+ let [k,a,b,o]=d,p=point(a),q=point(b),v=dimension(d),c='#ff00ff',sz=Math.max(sizeMM()/st.scale,10/(cam.s*cam.z)),t=(k==='D'?'Ø':'')+fmt(v,3);
  if(k==='D'){let r=p[2]/2*.707107,A=[p[0]+r,p[1]-r],B=[A[0]+sz*3,A[1]-sz*3];return line(A,B,c,1.4)+textSVG(B[0],B[1]-sz*.25,t,c,sz)}
  let x=k==='X',u=x?[p[0],o]:[o,p[1]],w=x?[q[0],o]:[o,q[1]],m=mid(u,w);
  return line(p,u,c,.9)+line(q,w,c,.9)+line(u,w,c,1.35,'marker-start="url(#arr)" marker-end="url(#arr)"')+textSVG(m[0]-(x?0:.35*sz),m[1]-(x?.35*sz:0),t,c,sz,x?0:-90)
@@ -1401,8 +1401,8 @@ function draw(){
   if(step===4)g+=reviewOverlay(m);
   if(step!==3&&step!==4&&!st.noNative)g+=nativeGraphic()+work.dim.map(dimGraphic).join('')
  }
- const mark=sizeMM()/st.scale;
- let defs='<defs><clipPath id="split"><rect id="cut" width="'+W*slider+'" height="'+H+'"/></clipPath><marker id="arr" markerUnits="userSpaceOnUse" markerWidth="'+mark+'" markerHeight="'+mark*.68+'" refX="8" refY="3" viewBox="0 0 8 6" orient="auto-start-reverse"><path d="M0 0 8 3 0 6Z" fill="#ffc561"/></marker></defs>';
+ const mark=step>=5&&activeSketch()&&st.solution.output?skSize()*.72:sizeMM()/st.scale;
+ let defs='<defs><clipPath id="split"><rect id="cut" width="'+W*slider+'" height="'+H+'"/></clipPath><marker id="arr" markerUnits="userSpaceOnUse" markerWidth="'+mark+'" markerHeight="'+mark*.68+'" refX="8" refY="3" viewBox="0 0 8 6" orient="auto-start-reverse"><path d="M0 0 8 3 0 6Z" fill="#ff00ff"/></marker></defs>';
  let fg=points.map(p=>circle(p,4/m,'white',1,amber)).join('');
  if(st.region&&!(step>=5&&activeSketch())){let [a,b,c,d]=st.region;fg+=path('M'+a+' '+b+'H'+c+'V'+d+'H'+a+'Z',amber,1,'none','stroke-dasharray="6 4"')}
  surf.innerHTML=defs+'<g class="world">'+(view===1?src:g)+'</g>'+(view===2?'<g clip-path="url(#split)"><g class="world">'+src+'</g></g>':'')+'<g class="world" pointer-events="none">'+fg+'<path id="guide" stroke="#ffb84e" fill="#ffb84e12" class="geo" stroke-dasharray="5 3"/></g>';
@@ -1468,7 +1468,7 @@ function panel(){
   (D.n>1?'<div class="row spread"><button class="btn" '+(!D.page?'disabled':'')+' onclick="openPDF(docFile,D.page-1)">上一页</button><span>第 '+(D.page+1)+' 页</span><button class="btn" '+(D.page===D.n-1?'disabled':'')+' onclick="openPDF(docFile,D.page+1)">下一页</button></div>':'')+
   '<button class="link" onclick="resetPage()">还原当前页</button></div>'
  }else if(step===1){
-  h=head('图层与图元','下方为 PDF 来源分组。几何统一写入 GEOMETRY，尺寸写入 DIMENSIONS。编辑版当前保留 '+y.lines.length+' 段、'+y.ids.length+' 个圆。')+
+  h=head('图层与图元','下方为 PDF 来源分组。孔与轮廓写入 GEOMETRY，螺纹外弧写入 THREAD，洋红色标注写入 DIMENSIONS。编辑版当前保留 '+y.lines.length+' 段、'+y.ids.length+' 个圆。')+
   '<div class="pad">'+paperPanel()+hiddenPanel()+roundSwitch()+toggle('text','另附未匹配的文字注释')+toggle('fill','保留填充路径的边线')+
   lab('最短弦长 mm',input(st.min,"update(\'min\',Math.max(0,+this.value))",'过滤短段'))+
   '<div class="row spread"><button class="link" onclick="allLayers(true)">全选</button><button class="link" onclick="allLayers(false)">清空</button><button class="link" onclick="mode(2)">框选视图</button></div></div><div class="list" style="padding:0 15px">'+D.layers.map((t,i)=>'<div class="row"><label class="option" style="flex:1;min-width:0"><input type="checkbox" '+(st.enabled[i]?'checked':'')+' onchange="layer('+i+',this.checked)"><i class="sw" style="--sw:'+colors[i%colors.length]+'"></i><span class="txtcut" title="'+esc(t)+'">'+esc(t)+'</span></label><span class="mono mini">'+y.counts[i]+'</span><button class="link" onclick="only('+i+')">单看</button></div>').join('')+'</div><div class="pad">'+note('选区只保留端点都在框内的线段、圆心在框内的圆和起点在框内的文字。隐藏的图元不写入编辑版。')+'</div>'
@@ -1714,7 +1714,7 @@ async function output(k){
   }else{
    if(k==='json')blob=new Blob([JSON.stringify(projectData(),null,2)],{type:'application/json'});
    else{
-    let x=activeSketch()?{sketch:projectData(),annotate:!st.noDims,size:st.skSize||null}:payload(false,false);
+    let x=activeSketch()?{sketch:projectData(),annotate:!st.noDims,geometryOnly:false,size:st.skSize||null}:payload(false,false);
     blob=await (await cadExport(x,!!st.poly,k)).blob()
    }
   }

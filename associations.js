@@ -316,20 +316,40 @@ function graphBounds(){
  function add([a,b],r=0){x=Math.min(x,a-r);X=Math.max(X,a+r);y=Math.min(y,b-r);Y=Math.max(Y,b+r)}
  for(let [,c,v] of g.shapes)for(let p of v)add(p);
  for(let [,a,b,r] of g.circles)add([a,b],r/2);
+ for(const {id,major} of g.threads||[])add(g.circles[id].slice(1,3),major/2);
  if(!st.noDims)for(let [k,a,b,d] of g.dims){
   if(k==='AUTO_X')add([a[0],d]);if(k==='AUTO_Y')add([d,a[1]]);
-  if(k==='AUTO_R'||k==='AUTO_A')add(d);if(k==='AUTO_D')add(b)
+  if(k==='AUTO_R'||k==='AUTO_A')add(d);if(k==='AUTO_D'||k==='AUTO_M')add(b)
  }
  const z=4*skSize();return [x-z,y-z,X+z,Y+z].map(i=>i/s)
 }
 function graphGraphic(){
- const r=st.solution,g=r.output,z=skSize(),s=st.skScale,y='#ffd378';let out='';
+ const r=st.solution,g=r.output,z=skSize(),s=st.skScale,y='#ff00ff';let out='';
  for(const [,closed,v] of g.shapes)out+=path(chain(v,closed),'#62e6d4',1.4);
  const holes=new Map();
- for(let [i,x,b,d,l] of g.circles){holes.set(i,[x,b,d]);out+=l==='CONSTRUCTION'?circle([x,b],d/2,'#7195b8',1,'none','stroke-dasharray="9 4 2 4"'):circle([x,b],d/2,'#88c0ff',1.6)}
+ const threads=new Map((g.threads||[]).map(t=>[t.id,t]));
+ for(let [i,x,b,d,l] of g.circles){
+  holes.set(i,[x,b,d]);
+  const thread=threads.get(i);
+  out+=l==='CONSTRUCTION'?circle([x,b],d/2,'#7195b8',1,'none','stroke-dasharray="9 4 2 4"'):circle([x,b],d/2,'#88c0ff',thread?2:1.6);
+  if(thread)out+=path(threadPath(x,b,thread.major),'#88c0ff',1)
+ }
  const label=(p,t,ang=0)=>textSVG(...p,t,y,z,ang),dv=v=>fmt(v,4);
+ function threadLeader(edge,q,text){
+  const dx=q[0]-edge[0],dy=q[1]-edge[1],length=Math.hypot(dx,dy);
+  const ux=dx/length,uy=dy/length,side=ux<0?-1:1;
+  const angle=Math.atan2(side*uy,side*ux)*180/Math.PI;
+  const end=[q[0]+ux*z*text.length*.36,q[1]+uy*z*text.length*.36];
+  const pos=[q[0]+side*uy*z*.3,q[1]-side*ux*z*.3];
+  return line(edge,end,y,1,'marker-start="url(#arr)"')+label(pos,text,angle)
+ }
  if(!st.noDims)for(const spec of g.dims){
   let [k,a,b,d]=spec;
+  if(k==='AUTO_M'){
+   const [x,cy]=holes.get(a),scale=d/(2*dist(b,[x,cy]));
+   const edge=[x+(b[0]-x)*scale,cy+(b[1]-cy)*scale];
+   out+=threadLeader(edge,b,spec[4]);continue
+  }
   const raw=k.startsWith('AUTO_')?spec.at(-1).replace(',','.').split('±'):[];
   const measured=v=>{
    const places=Math.min(8,(raw[0]?.split('.')[1]||'').length);
@@ -349,7 +369,9 @@ function graphGraphic(){
     val=dist(p0,p1)*(1+t*t)/(4*Math.abs(t));
     p=[(p0[0]+p1[0]+(p1[1]-p0[1])*t)/2,(p0[1]+p1[1]-(p1[0]-p0[0])*t)/2];q=d
    }
-   out+=line(p,q,y,1)+label([q[0],q[1]-.25*z],(k==='D'?'Ø':'R')+measured(val));continue
+   const text=(k==='D'?'Ø':'R')+measured(val);
+   out+=k==='D'&&threads.has(a)?threadLeader(p,q,text):line(p,q,y,1)+label([q[0],q[1]-.25*z],text);
+   continue
   }
   if(k==='A'){out+=line(a,b,y,1)+label(d,measured(dist(a,b)));continue}
   if(typeof a==='number'){a=holes.get(a);b=holes.get(b)}

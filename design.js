@@ -16,6 +16,11 @@ function designDraft(src){
   .map(d=>[...D.circles[d.i].slice(0,2),d.target,d.tol]);
  return {drafts,hints,tolerances};
 }
+// Draw the same 270-degree arc as the CAD writer, reflected for screen coordinates.
+function threadPath(x,y,d){
+ const r=d/2,a=-8*Math.PI/180,b=a+Math.PI*1.5;
+ return 'M'+[x+r*Math.cos(a),y+r*Math.sin(a)]+'A'+[r,r,0,1,1,x+r*Math.cos(b),y+r*Math.sin(b)]
+}
 // Reject a new crossing edge as a unit, including gaps between separate lassos.
 function checkDesignAreas(result,areas){
  if(!areas?.length)return result;
@@ -26,6 +31,10 @@ function checkDesignAreas(result,areas){
    const [x,y,t]=v[i],[u,w]=v[(i+1)%v.length];
    if(!keep.edge([x/s,y/s,u/s,w/s,t]))bad()
   }
+ }
+ for(const {id,major} of result.output.threads||[]){
+  const [,x,y]=result.output.circles[id];
+  if(!keep.circle([x/s,y/s,major/s]))bad()
  }
  for(const [,x,y,d] of result.output.circles)if(!keep.circle([x/s,y/s,d/s]))bad();
  return result
@@ -48,20 +57,40 @@ function designPreview(src,solution){
  for(const [,x,y,d,l] of solution.output.circles){
   ctx.strokeStyle=l?'#246cdf':'#000';ctx.beginPath();ctx.arc(x,y,d/2,0,Math.PI*2);ctx.stroke()
  }
+ ctx.strokeStyle='#000';ctx.lineWidth*=.5;
+ for(const {id,major} of solution.output.threads||[]){
+  const [,x,y]=solution.output.circles[id];
+  ctx.stroke(new Path2D(threadPath(x,y,major)))
+ }
  return c.toDataURL()
 }
 function designReport(solution){
  const m=solution.model;
  if(m.kind!=='design')return '';
+ const groups=new Map();
+ for(const t of solution.output.threads||[]){
+  const line=t.designation+' · 螺距 '+t.pitch+' · '+(t.drill?'底孔 Ø'+t.drill:'基本小径 Ø'+t.minor);
+  groups.set(line,(groups.get(line)||0)+1)
+ }
  const review=m.review||{},edited=m.params.some(([k,,v])=>solution.values[k]!==v);
  return '<div class="bindCard"><b>视觉重建 · '+esc(review.state||'未复核')+'</b><div class="small">'+esc(review.model||'')+
   ' · '+m.plan.ops.length+' 条指令 · '+Object.keys(m.drafts).length+' 条参考轮廓</div>'+
+  [...groups].map(([line,n])=>'<p>'+n+' 孔 · '+esc(line)+'</p>').join('')+
   (edited?note('复核记录仅对应初始参数。','warning'):'')+
   (review.findings||[]).map(t=>'<p>'+esc(t)+'</p>').join('')+
   '<details><summary>查看绘图指令与参数依据</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+
   esc(m.plan.ops.map(o=>o.tool+'  '+o.args.join('  ')).join('\n')+'\n\n'+m.plan.params.map(p=>p.key+' · '+p.name+' '+p.value+'  '+p.evidence).join('\n'))+'</pre></details></div>'
 }
 function retainDesign(before,after){
+ // A new projection inferred from a side callout can duplicate threaded holes.
+ const views=s=>s.model.plan.ops.filter(o=>o.tool==='view').length;
+ if(views(after)>views(before)&&(after.output?.threads?.length||0)>(before.output?.threads?.length||0))return false;
+ const keys=s=>(s.output?.threads||[]).map(t=>[t.major,t.pitch,t.drill].join('/'));
+ const threads=keys(after);
+ for(const key of keys(before)){
+  const i=threads.indexOf(key);if(i<0)return false;
+  threads.splice(i,1)
+ }
  const values=after.model.plan.params.filter(p=>p.source==='printed').map(p=>p.value);
  for(const p of before.model.plan.params.filter(p=>p.source==='printed')){
   const i=values.indexOf(p.value);if(i<0)return false;
@@ -118,7 +147,7 @@ async function launchDesign(){
     if(r.verdict==='revise'&&r.replacement){
      const revised=await solve(r.replacement);
      if(retainDesign(result,revised)){result=revised;review.state='已修订，待核实'}
-     else review.findings.push('修订可能遗漏原有尺寸或特征，已保留初稿。')
+     else review.findings.push('修订可能新增视图或遗漏尺寸及特征，已保留初稿。')
     }
    }catch(e){review.state='保留初稿，待核实';review.findings.push(e.message)}
   }
