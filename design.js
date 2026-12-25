@@ -156,7 +156,8 @@ async function launchDesign(){
  const page=st,job=quickJob={page,controller:new AbortController(),canSkip:true};
  if(!activeSketch())setView(1);
  const valid=()=>quickJob===job&&page===st,signal=job.controller.signal;
- const dsl=!!preferences.dsl,check=preferences.check,withDraft=preferences.draft&&!D.raster;
+ const check=preferences.check,withDraft=preferences.draft&&!D.raster;
+ let dsl=!!preferences.dsl,fallback='';
  st.quick={};st.reviewError='';
  quickStatus(job,'视觉重建 · 读取图纸','正在连接 '+aiDestination());
  try{
@@ -165,13 +166,15 @@ async function launchDesign(){
   if(!res.ok||!models.models?.length)throw Error(models.error||'没有可用的绘图模型');
   modelNames=models.names||{};aiModels=models.models;job.model=aiModel=aiModels.includes(aiModel)?aiModel:aiModels[0];
   const src=await sourceImage();if(!valid())return;
-  const {x,y,w,h}=src,original=designImage(src),{drafts,hints,tolerances=[],references={}}=withDraft?designDraft(src,dsl):{drafts:{},hints:null};
+  const {x,y,w,h}=src,original=designImage(src);
+  const draft=()=>withDraft?designDraft(src,dsl):{drafts:{},hints:null};
+  let {drafts,hints,tolerances=[],references={}}=draft();
   async function request(phase,previous,error,preview,audit){
    const images=preview?[original,preview]:[original];
    const r=await fetch('/design',{method:'POST',headers:accountHeaders(),signal,
     body:JSON.stringify({model:job.model,phase,dsl,paper:{w,h},images,hints,previous,error,audit})});
    const data=await r.json();
-   if(!r.ok)throw Error(data.error||'无法读取绘图方案。');
+   if(!r.ok)throw Object.assign(Error(data.error||'无法读取绘图方案。'),{invalidProgram:r.status===422});
    if(!valid())throw Error('已取消');
    return data
   }
@@ -181,11 +184,26 @@ async function launchDesign(){
    return askSolver({audit:dsl,model:{kind:'design',plan,frame:[x,y,w,h],height:D.h,drafts,tolerances,references}}).then(r=>checkDesignAreas(r,page.areas))
   }
   quickStatus(job,'视觉重建 · 生成参数草图',job.model+' · '+(hints?'原图与矢量参考':'仅使用选区图像'));
-  let plan=await request('plan'),result;
-  try{result=await solve(plan)}catch(e){
-   if(!valid())return;
-   quickStatus(job,'视觉重建 · 修正绘图指令',e.message);
-   plan=await request('repair',plan,e.message);result=await solve(plan)
+  let plan,result;
+  async function generate(){
+   plan=await request('plan');
+   try{return await solve(plan)}catch(e){
+    if(!valid())throw e;
+    quickStatus(job,'视觉重建 · 修正绘图指令',e.message);
+    plan=await request('repair',plan,e.message)
+   }
+   try{return await solve(plan)}catch(e){
+    throw Object.assign(e,{invalidProgram:true})
+   }
+  }
+  try{result=await generate()}catch(e){
+   if(!dsl||!valid()||signal.aborted||!e.invalidProgram)throw e;
+   // Keep this page's original pixels and selection, but discard all DSL state.
+   dsl=false;
+   fallback=e.message;
+   ({drafts,hints,tolerances=[],references={}}=draft());
+   quickStatus(job,'DSL 未通过校验 · 改用 JSON 重建',fallback);
+   result=await generate()
   }
   if(!valid())return;
   const review={model:job.model,state:'未复核',findings:[]};
@@ -215,12 +233,13 @@ async function launchDesign(){
     if(review.state==='模型已比对')review.state='待核实'
    }
   }
+  if(fallback)review.findings.unshift('本页已回退到 JSON。DSL 未通过校验，原因是'+fallback);
   result.model.review=review;
   installGraph(result);st.skScale=result.model.plan.scale;st.noDims=false;
-  st.quick={warning:true};setView(0);fit()
+  st.quick={warning:true,message:fallback?'本页已回退到 JSON':''};setView(0);fit()
  }catch(e){
   if(!valid())return;
-  st.reviewError=e.message;st.quick={warning:true,message:'视觉重建失败 · '+e.message};
+  st.reviewError=e.message;st.quick={warning:true,message:(fallback?'DSL 与 JSON 重建均失败':'视觉重建失败')+' · '+e.message};
   if(!hasGeometry())setView(1)
  }finally{
   if(valid()){quickJob=null;panel();draw()}

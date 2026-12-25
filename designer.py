@@ -139,6 +139,10 @@ def revise(previous, edits):
     return dict(previous,program=source)
 
 
+class InvalidProgram(ValueError):
+    """Model returned unusable DSL. Transport and account errors must not retry."""
+
+
 def request_plan(body, accounts, session):
     if not isinstance(body, dict):
         raise ValueError('重建请求无效。')
@@ -190,6 +194,15 @@ def request_plan(body, accounts, session):
     else:
         output=accounts.respond(session,model,prompt,content,schema)
     accounts.check(session)
+    try:
+        return decode_plan(output, phase, dsl, body.get('previous'))
+    except ValueError as exc:
+        if dsl and phase in ('plan','repair'):
+            raise InvalidProgram('模型生成的 DSL 或修订格式无效。') from exc
+        raise
+
+
+def decode_plan(output, phase, dsl, previous):
     if not isinstance(output,str) or len(output)>54000:
         raise ValueError('绘图方案过长或格式异常。')
     data=json.loads(output)
@@ -200,9 +213,9 @@ def request_plan(body, accounts, session):
         if data.get('verdict') not in ('pass','check','revise') or not isinstance(notes,list) or not all(isinstance(t,str) for t in notes):
             raise ValueError('重建复核结果无效。')
         if dsl:
-            data['replacement'] = revise(body.get('previous'),data.get('edits')) if data['verdict']=='revise' else None
+            data['replacement'] = revise(previous,data.get('edits')) if data['verdict']=='revise' else None
     elif phase=='repair' and dsl:
-        return revise(body.get('previous'),data.get('edits'))
+        return revise(previous,data.get('edits'))
     elif dsl and not isinstance(data.get('program'),str):
         raise ValueError('缺少绘图程序。')
     return data

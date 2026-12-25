@@ -14,6 +14,10 @@ internal static class WriteDwg
         if (version != ACadVersion.AC1021 && version != ACadVersion.AC1024 && version != ACadVersion.AC1027)
             throw new NotSupportedException("Invalid CADFlow drawing version.");
         var doc = new CadDocument(version);
+        // AutoCAD inherits this flag from model space when inserting the DWG
+        // as a block. ACadSharp defaults newly created space records to false.
+        doc.ModelSpace.IsExplodable = true;
+        doc.PaperSpace.IsExplodable = true;
         // CADFlow has no TABLE entities. The default table style fails AUDIT.
         doc.RootDictionary.Remove("ACAD_TABLESTYLE");
         doc.Header.InsUnits = source.Header.InsUnits;
@@ -55,6 +59,8 @@ internal static class WriteDwg
             var source = DxfReader.Read("in.dxf", new DxfReaderConfiguration { Failsafe = false }, null);
             DwgWriter.Write("out.dwg", Rebuild(source));
             var result = DwgReader.Read("out.dwg", new DwgReaderConfiguration { Failsafe = false }, null);
+            if (!result.ModelSpace.IsExplodable || !result.PaperSpace.IsExplodable)
+                throw new InvalidOperationException("DWG space records do not allow exploding.");
             DxfWriter.Write("check.dxf", result, false);
             return 0;
         }

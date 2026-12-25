@@ -147,6 +147,15 @@ for i in range(4):
                 result=designer.request_plan(body,accounts,'session')
                 return result,invoke.call_args.args[1]['response_format']['json_schema']['schema']
             self.assertEqual(reply(plan),(plan,designer.PROGRAM))
+            with self.assertRaises(designer.InvalidProgram):
+                reply(dict(program=None))
+            body.update(phase='repair',previous=plan)
+            with self.assertRaises(designer.InvalidProgram):
+                reply(dict(edits=[]))
+            invoke.side_effect=ValueError('offline')
+            with self.assertRaisesRegex(ValueError,'offline'):
+                designer.request_plan(body,accounts,'session')
+            invoke.side_effect=None
             body.update(phase='check',previous=plan,images=[url,url])
             checked,schema=reply(dict(verdict='revise',findings=[],edits=[dict(old=',5)',new=',6)')]))
             self.assertEqual(schema,designer.PATCH)

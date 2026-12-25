@@ -14,6 +14,7 @@ const fake={aiEnabled:()=>true,accountHeaders:()=>({}),modelNames:{},assert,Abor
  {id:'D1',action:'read',value:'3',old:'',pair:[[0,0],[0,3.01]],change:true,state:'pending'}:
  {id:'B1',action:'keep',state:'same'}]}}),dist:(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])};
 vm.createContext(fake);
+assert.equal(vm.runInNewContext(src+'\npreferences.dsl'),true);
 vm.runInContext(fs.readFileSync('vision.js','utf8')+'\nvModel=()=>({features:[]});\n'+src+'\nrenderQuick=()=>{};',fake);
 (async()=>{
  const {safeBinding,safeRead,checkImprovement,launchQuick}=fake;

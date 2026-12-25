@@ -8,7 +8,7 @@ from projects import Projects
 from diagnostics import diagnose
 from updates import Updates, VERSION
 from reviewer import models, review
-from designer import request_plan
+from designer import InvalidProgram, request_plan
 from siwc import Accounts
 import secrets,time
 from engine import analyze,create_dxf,dwg_from_dxf,has_dwg
@@ -154,6 +154,7 @@ class Handler(BaseHTTPRequestHandler):
    else:return self.msg('Not found',404)
    self.reply(buf,typ='application/octet-stream')
   except subprocess.TimeoutExpired:self.msg('处理超时，请缩小范围或先导出 DXF。')
+  except InvalidProgram as e:self.msg(str(e),422)
   except ValueError as e:self.msg(str(e)[:200] if any('\u4e00'<=c<='\u9fff' for c in str(e)) else '文件或数值格式错误，请检查后重试。')
   except (ConnectionError,TimeoutError):pass
   except Exception as e:

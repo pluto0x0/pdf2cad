@@ -26,6 +26,9 @@ def native_check(executable, raw, dxf, *, is_dxf=False):
         if result.returncode or not re.search(r'共发现\s*0\s*个错误|\bTotal errors found\s*:?\s*0\b', log, re.I):
             raise AssertionError(f'AutoCAD AUDIT failed ({result.returncode}): {log[-1400:]}')
         actual = ezdxf.readfile(root/'native.dxf')
+        if not is_dxf:
+            for space in ('*Model_Space','*Paper_Space'):
+                assert actual.blocks.get(space).block_record.dxf.explode, space
         expected = ezdxf.read(io.StringIO(dxf.decode('utf8'), newline=None))
         assert actual.units == expected.units == 4
         before, after = signature(expected), signature(actual)

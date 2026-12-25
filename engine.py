@@ -381,7 +381,9 @@ def dwg_from_dxf(buf):
    raise ValueError('DWG 版本不匹配。源码版请重新运行 Install-DWG.cmd 更新写入器。')
   try:
    result=ezdxf.readfile(root/'check.dxf')
+   explodable=all(result.blocks.get(name).block_record.dxf.explode for name in ('*Model_Space','*Paper_Space'))
    if result.dxfversion!=source.dxfversion or source.units!=result.units or signature(source)!=signature(result):
     raise ValueError()
   except Exception as e:raise ValueError('DWG 回读与源几何或尺寸不一致，已拦截。请导出 DXF。') from e
+  if not explodable:raise ValueError('DWG 插入为块后将无法分解，已拦截。源码版请重新运行 Install-DWG.cmd。')
   return raw
