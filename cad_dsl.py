@@ -99,8 +99,8 @@ class Drawing:
         self.step(node)
         if isinstance(node,ast.Constant):
             if isinstance(node.value,str):
-                require(re.fullmatch(r'(?:[LCAED]\d{1,3}|M\d{1,3}(?:\.\d+)?(?:[x×]\d+(?:\.\d+)?)?)',node.value),'仅允许图纸编号或螺纹规格。')
-                return node.value
+                require(re.fullmatch(r'(?:[LCAED]\d{1,3}|[Mm]\d{1,3}(?:\.\d+)?(?:[xX×]\d+(?:\.\d+)?)?)',node.value),'仅允许图纸编号或螺纹规格。')
+                return node.value.replace('m','M').replace('X','x')
             return scalar(node.value)
         if isinstance(node,ast.Name):
             if node.id in env:

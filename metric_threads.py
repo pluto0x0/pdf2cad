@@ -10,6 +10,13 @@ COARSE = {
     42:4.5, 45:4.5, 48:5, 52:5, 56:5.5, 60:5.5, 64:6, 68:6,
 }
 
+# CADFlow drawing defaults for coarse threads only. These are neither ISO
+# basic minor diameters nor evidence of a drill callout on the drawing.
+COARSE_BORE = {
+    3: 2.5, 4: 3.5, 5: 4.3, 6: 5.2, 8: 6.9,
+    10: 8.7, 12: 10.4, 14: 12.2, 16: 14.1, 20: 17.8,
+}
+
 
 def metric_thread(major, pitch=0, drill=0):
     if not 1 <= major <= 300:
@@ -28,4 +35,7 @@ def metric_thread(major, pitch=0, drill=0):
     def mm(z):
         return ('%.6f' % z).rstrip('0').rstrip('.')
     name = 'M'+mm(major)+('×'+mm(pitch) if explicit else '')
-    return dict(major=major, pitch=pitch, minor=minor, drill=drill, designation=name)
+    default = COARSE_BORE.get(major) if pitch == COARSE.get(major) else None
+    return dict(major=major, pitch=pitch, minor=minor, drill=drill, designation=name,
+                inner=drill or default or minor,
+                inner_source='drill' if drill else 'table' if default else 'minor')

@@ -107,7 +107,8 @@ function designReport(solution){
  if(m.kind!=='design')return '';
  const groups=new Map();
  for(const t of solution.output.threads||[]){
-  const line=t.designation+' · 螺距 '+t.pitch+' · '+(t.drill?'底孔 Ø'+t.drill:'基本小径 Ø'+t.minor);
+  const bore=t.drill?'底孔 Ø'+t.drill:t.inner_source==='table'?'默认底孔 Ø'+t.inner:'基本小径 Ø'+t.minor;
+  const line=t.designation+' · 螺距 '+t.pitch+' · '+bore;
   groups.set(line,(groups.get(line)||0)+1)
  }
  const review=m.review||{},edited=m.params.some(([k,,v])=>solution.values[k]!==v);

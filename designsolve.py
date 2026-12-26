@@ -226,7 +226,7 @@ def solve_design(req, trace=None):
             inside(x-d/2,y-d/2);inside(x+d/2,y+d/2)
             require(not any(not c[4] and dist(c[1:3],[x,y])<1e-5 and abs(c[3]-d)<1e-5 for c in circles),
                     '螺纹公称直径不能再绘制为整圆。')
-            d=thread['drill'] or thread['minor']
+            d=thread['inner']
         elif not pitch:
             require(not any(dist(circles[t['id']][1:3],[x,y])<1e-5 and abs(t['major']-d)<1e-5 for t in threads),
                     '螺纹公称直径不能再绘制为整圆。')
@@ -310,10 +310,10 @@ def solve_design(req, trace=None):
                 thread_pitch=0
             if drill and args[-1] not in printed:
                 drill=0
-                notes.append('底孔缺少原图标注参数，内圈按基本小径绘制。')
+                notes.append('底孔缺少原图标注参数，已按螺纹规格确定内圈。')
             if (major!=previous(idx) or thread_pitch!=previous(-2)) and drill and drill==previous(-1):
                 drill=0
-                notes.append('螺纹规格已修改，已停用原底孔标注，内圈按新规格基本小径绘制。')
+                notes.append('螺纹规格已修改，已停用原底孔标注，内圈按新规格绘制。')
             thread=metric_thread(major,thread_pitch,drill)
         if tool in ('circle','pitch'):ring(x,y,a[2],tool=='pitch',thread)
         elif tool=='polar':

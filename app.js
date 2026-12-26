@@ -65,6 +65,11 @@ async function openPDF(file,page=0,record=null,reselect=false){
   const pending=switching?record?.state?.drafts.some(([p])=>p===page):areaDrafts.has(page);
   const resume=saved&&!reselect&&!pending;
   if(resume){
+   // Refresh pre-2.2.1 thread previews with the same local solver used on export.
+   const cached=saved.solution;
+   if(cached?.model?.kind==='design'&&cached.output?.threads?.some(t=>!t.drill&&!t.inner_source)){
+    saved.solution=await askSolver({model:cached.model,values:cached.values})
+   }
    data=areaFilter(data,saved.areas);
    data.image=await areaImage(data,saved.areas)
   }

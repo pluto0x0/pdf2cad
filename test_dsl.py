@@ -70,7 +70,7 @@ for s in (-1,1):
         self.assertEqual(sol['dims'][0][-1],'4-M5×0.8')
         changed=sketch.run(dict(model=sol['model'],values=dict(M=6)))
         self.assertEqual(changed['dims'][0][-1],'4-M6')
-        self.assertEqual(changed['holes'][0][2],4.917)
+        self.assertEqual(changed['holes'][0][2],5.2)
         self.assertIn('停用原底孔',changed['model']['desc'])
 
     def test_staggered_array(self):

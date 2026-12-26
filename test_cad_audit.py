@@ -25,7 +25,7 @@ class AuditTest(unittest.TestCase):
         self.assertFalse(sol['audit']['risks'])
         edited = sketch.run(dict(model=sol['model'],values=dict(PCD=118,N=6,M=6)))
         self.assertEqual(len(edited['holes']),7)
-        self.assertEqual(edited['holes'][1],[150,91,4.917])
+        self.assertEqual(edited['holes'][1],[150,91,5.2])
         self.assertEqual(edited['dims'][-1][-1],'6-M6')
 
     def test_explicit_pitch_and_drill(self):

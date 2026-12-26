@@ -17,15 +17,48 @@ def project(ops,**params):
 
 
 class DrawingTest(unittest.TestCase):
+    def test_default_thread_bores(self):
+        sizes=[(3,2.5),(4,3.5),(5,4.3),(6,5.2),(8,6.9),
+               (10,8.7),(12,10.4),(14,12.2),(16,14.1),(20,17.8)]
+        positions=[(25*i-110,0,d) for i,(d,_) in enumerate(sizes)]
+        model=project([('view',50,50)]+[('threadHole',x,y,d,0,0) for x,y,d in positions])
+        code='view(50,50)\n'+''.join(f'thread_hole(({x},{y}),"m{d}")\n' for x,y,d in positions)
+        for plan in (model['plan'],dict(title='DSL',program=code,warnings=[],scale=1)):
+            sol=sketch.run(dict(model=dict(model,plan=plan)))
+            self.assertEqual([h[2] for h in sol['holes']],[b for _,b in sizes])
+            self.assertEqual([s[-1] for s in sol['dims']],['M'+str(d) for d,_ in sizes])
+            self.assertTrue(all(t['inner_source']=='table' and not t['drill'] for t in sol['output']['threads']))
+            raw=engine.create_dxf(dict(solution=sol))
+            m=ezdxf.read(io.StringIO(raw.decode())).modelspace()
+            self.assertEqual([2*c.dxf.radius for c in m.query('CIRCLE[layer=="GEOMETRY"]')],[b for _,b in sizes])
+            self.assertEqual([2*c.dxf.radius for c in m.query('ARC[layer=="THREAD"]')],[d for d,_ in sizes])
+            self.assertEqual(len(m.query('DIMENSION')),10)
+        from test_dwg import check_dwg
+        check_dwg(dict(solution=sol))
+
+    def test_thread_bore_priority_and_pitch(self):
+        from test_dsl import draw
+        sol=draw('''B=dim(4.2)
+view(50,50)
+thread_hole((0,0),"m5X0.8",drill_d=B)
+thread_hole((20,0),"M5×0.8")
+thread_hole((40,0),"M5x0.5")
+thread_hole((60,0),"M7")
+''')
+        self.assertEqual([h[2] for h in sol['holes']],[4.2,4.3,4.459,5.917])
+        self.assertEqual([t['inner_source'] for t in sol['output']['threads']],['drill','table','minor','minor'])
+        self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_D'],['4.2'])
+        self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_M'],['M5×0.8','M5×0.8','M5×0.5','M7'])
+
     def test_metric_thread(self):
         model=project([('view',50,50),('threadHole',0,0,'M',0,0),
                        ('circle',20,0,5)],M=5)
         sol=sketch.run(dict(model=model))
-        self.assertEqual(sol['holes'],[[150,150,4.134],[170,150,5]])
+        self.assertEqual(sol['holes'],[[150,150,4.3],[170,150,5]])
         self.assertEqual(sol['output']['threads'][0]['pitch'],.8)
         self.assertEqual([s[-1] for s in sol['dims']],['5','M5'])
         changed=sketch.run(dict(model=sol['model'],values={'M':6}))
-        self.assertEqual(changed['holes'][0][2],4.917)
+        self.assertEqual(changed['holes'][0][2],5.2)
         self.assertEqual(changed['dims'][-1][-1],'M6')
         for poly in (True,False):
             raw=engine.create_dxf(dict(solution=sol,poly=poly))
@@ -54,7 +87,7 @@ class DrawingTest(unittest.TestCase):
         m=project([('view',50,50),('threadHole',0,0,5,0,'B')],B=4.2)
         m['plan']['params'][0]['source']='estimate'
         r=sketch.run(dict(model=m))
-        self.assertEqual(r['holes'][0][2],4.134)
+        self.assertEqual(r['holes'][0][2],4.3)
         self.assertEqual([s[-1] for s in r['dims']],['M5'])
         raw=engine.create_dxf(dict(solution=r,annotate=False,geometryOnly=False))
         space=ezdxf.read(io.StringIO(raw.decode('utf8'))).modelspace()
@@ -72,7 +105,7 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_M'],['4-M8×1.25','6-M5×0.5'])
         self.assertEqual([s[-1] for s in sol['dims'] if s[0]=='AUTO_D'],['100','6.8'])
         changed=sketch.run(dict(model=sol['model'],values={'D':10}))
-        self.assertEqual(changed['holes'][0][2],8.376)
+        self.assertEqual(changed['holes'][0][2],8.7)
         self.assertNotIn('6.8',[s[-1] for s in changed['dims']])
         from test_dwg import check_dwg
         check_dwg(dict(solution=sol))
